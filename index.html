@@ -1,0 +1,1083 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F6B6B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Money">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Money Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one phone-width column, a fixed tab bar, and a full-screen sheet for logging money. */
+:root{
+  --bg:#F6F4EE;--surface:#FFFFFF;--line:#E4E0D5;--line2:#D9D4C6;--track:#E9E5D9;
+  --fg:#1B2A2F;--muted:#5A6A6F;
+  --accent:#0F6B6B;--on-accent:#FFFFFF;
+  --in:#1F7A52;--out:#B4472F;--gold:#B7791F;
+  --out-solid:#B4472F;--in-solid:#1F7A52;--tr-solid:#3D5A80;
+  --pay-solid:#0F6B6B;
+  --bad-bg:#F7E2DC;--bad-fg:#8C2F1B;--good-bg:#E1F0E8;--good-fg:#17583A;
+  --note-bg:#FBEFD9;--note-fg:#6B4406;
+  --font-body:'Inter',system-ui,-apple-system,sans-serif;
+  --font-num:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F1719;--surface:#172326;--line:#26363A;--line2:#33464B;--track:#22343A;
+    --fg:#E8EEEE;--muted:#9DB0B3;
+    --accent:#4FB3B0;--on-accent:#0B1F20;
+    --in:#5CC495;--out:#F08A6E;--gold:#E0A84A;
+    --out-solid:#A33D27;--in-solid:#1F7A52;--tr-solid:#3D5A80;
+    --note-bg:#3A2D14;--note-fg:#F2D9A6;--bad-bg:#3E211B;--bad-fg:#F5A892;--good-bg:#17342A;--good-fg:#8FD9B4;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F1719;--surface:#172326;--line:#26363A;--line2:#33464B;--track:#22343A;
+  --fg:#E8EEEE;--muted:#9DB0B3;
+  --accent:#4FB3B0;--on-accent:#0B1F20;
+  --in:#5CC495;--out:#F08A6E;--gold:#E0A84A;
+  --out-solid:#A33D27;--in-solid:#1F7A52;--tr-solid:#3D5A80;
+  --note-bg:#3A2D14;--note-fg:#F2D9A6;--bad-bg:#3E211B;--bad-fg:#F5A892;--good-bg:#17342A;--good-fg:#8FD9B4;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.4;
+  padding-block:20px 150px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-text-size-adjust:100%}
+.wrap{max-width:480px;margin:0 auto}
+.stack{display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--font-num);font-size:28px;font-weight:600;letter-spacing:-.5px;margin:0;text-wrap:balance}
+h2{font-size:14px;font-weight:600;margin:0}
+p{margin:0}
+.eyebrow{font-size:13px;color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.num{font-family:var(--font-num);font-weight:600;font-variant-numeric:tabular-nums}
+.pos{color:var(--in)}.neg{color:var(--out)}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.total{display:flex;align-items:baseline;gap:8px}
+.total .cur{font-size:15px;font-weight:600;color:var(--muted)}
+.total .big{font-family:var(--font-num);font-size:40px;font-weight:600;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.acc{display:flex;flex-direction:column;gap:6px;padding:14px}
+.acc-h{display:flex;align-items:center;gap:8px;font-size:13px}
+.acc-n{font-size:22px}
+.dot{width:8px;height:8px;border-radius:4px;flex-shrink:0}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat .num{font-size:17px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.linkbtn{background:none;border:0;color:var(--accent);font:600 14px var(--font-body);min-height:44px;padding:0;cursor:pointer;text-align:left}
+
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;min-height:56px;cursor:pointer}
+.row .t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.row .t b{font-weight:500;font-size:15px;overflow-wrap:anywhere}
+.row .a{font-size:16px;white-space:nowrap}
+.mhead{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:14px 0 2px}
+.rowact{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+
+.bar{height:8px;border-radius:4px;background:var(--track)}
+.bar>i{display:block;height:8px;border-radius:4px;background:var(--accent)}
+.brow{display:flex;flex-direction:column;gap:5px}
+.brow .l{display:flex;justify-content:space-between;font-size:14px;gap:8px}
+
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border:0;border-radius:26px;background:var(--accent);color:var(--on-accent);font:600 16px var(--font-body);cursor:pointer}
+.btn2{display:flex;align-items:center;justify-content:center;width:100%;height:48px;border-radius:24px;background:var(--surface);border:1.5px solid var(--accent);color:var(--accent);font:600 15px var(--font-body);cursor:pointer}
+.btn-sm{height:44px;padding:0 18px;width:auto;border-radius:22px;font-size:14px}
+.btn-danger{background:var(--out-solid);color:#fff;border:0}
+.btn2.danger{border-color:var(--out);color:var(--out)}
+
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--surface);border-top:1px solid var(--line);
+  padding:6px max(8px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+.tabs-in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;background:none;border:0;color:var(--muted);font:600 11px var(--font-body);cursor:pointer}
+.tab[aria-current="page"]{color:var(--accent)}
+.fabwrap{position:fixed;left:0;right:0;z-index:4;bottom:calc(72px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;justify-content:center;pointer-events:none}
+.fab{pointer-events:auto;max-width:448px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.sheet-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.icon-btn{width:44px;height:44px;border-radius:22px;border:0;background:none;color:var(--fg);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:var(--track);border-radius:14px}
+.seg button{height:44px;border:0;border-radius:11px;background:transparent;color:var(--fg);font:600 13px var(--font-body);cursor:pointer;padding:0 2px}
+.seg button[aria-pressed="true"]{color:#fff}
+.seg button[data-v="spend"][aria-pressed="true"]{background:var(--out-solid)}
+.seg button[data-v="deposit"][aria-pressed="true"]{background:var(--in-solid)}
+.seg button[data-v="pay"][aria-pressed="true"]{background:var(--pay-solid)}
+.seg button[data-v="transfer"][aria-pressed="true"]{background:var(--tr-solid)}
+.lbl{display:block;font-size:14px;font-weight:600;margin:18px 0 8px}
+.amt{display:flex;align-items:baseline;gap:10px;background:var(--surface);border:1px solid var(--line2);border-radius:16px;padding:10px 16px}
+.amt span{font-size:16px;font-weight:600;color:var(--muted)}
+.amt-in{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--fg);font-family:var(--font-num);font-size:34px;font-weight:600}
+.inp{width:100%;height:48px;border:1px solid var(--line2);border-radius:14px;padding:0 14px;font:16px var(--font-body);background:var(--surface);color:var(--fg)}
+textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--line2);background:var(--surface);color:var(--fg);font:500 14px var(--font-body);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.achips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.achip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:2px solid var(--line2);background:var(--surface);color:var(--fg);text-align:left;font:inherit;cursor:pointer}
+.achip[aria-pressed="true"]{border-color:var(--accent)}
+.achip b{font-size:15px}
+.into{margin-top:10px;font-size:14px}
+.err{color:var(--out);font-size:14px;margin-top:14px}
+.save{margin-top:22px}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cutrow{display:flex;gap:8px;align-items:center;margin-top:8px}
+.cutrow .inp{min-width:0;flex:1}
+.cutrow .cut-amt{flex:none;width:112px;text-align:right}
+.backlink{display:inline-flex;align-items:center;gap:4px}
+.chipx{align-self:flex-start;font-size:11px;font-weight:600;padding:3px 8px;border-radius:10px}
+.chipx.over{background:var(--bad-bg);color:var(--bad-fg)}
+.chipx.part{background:var(--note-bg);color:var(--note-fg)}
+.chipx.none{background:var(--track);color:var(--fg)}
+.chipx.ok{background:var(--good-bg);color:var(--good-fg)}
+.check{display:flex;gap:12px;align-items:flex-start;margin-top:14px;min-height:44px;font-size:14px;line-height:1.4}
+.check input{width:22px;height:22px;accent-color:var(--accent);flex:none;margin:0}
+.split{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;background:var(--track)}
+.banner{background:var(--note-bg);color:var(--note-fg);border-radius:12px;padding:10px 14px;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}
+.banner .linkbtn{color:var(--note-fg);text-decoration:underline;white-space:nowrap}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:20px;font-size:14px;font-weight:500}
+.month-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.month-nav h1{font-size:26px}
+.stepper{display:flex}
+.stepper button{width:44px;height:44px;border:0;background:none;color:var(--fg);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.stepper button:disabled{color:var(--muted);opacity:.4;cursor:default}
+.empty{padding:18px 0;color:var(--muted);font-size:14px;line-height:1.5}
+.field-row{display:flex;gap:10px;align-items:center}
+.field-row .inp{flex:1;min-width:0}
+.note{font-size:12px;color:var(--muted);line-height:1.5}
+.say{font-size:13px;color:var(--accent);line-height:1.5}
+@media (prefers-reduced-motion: no-preference){.toast{animation:pop .18s ease-out}@keyframes pop{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}}
+</style>
+</head>
+<body>
+
+<div id="app" class="wrap"></div>
+
+<script>
+(function () {
+  'use strict';
+  var KEY = 'moneytracker.v1';
+  var CATS = ['Food', 'Transport', 'Bills', 'Subscriptions', 'Credit', 'Other'];
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var MONFULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var ICON = {
+    home: '<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+    list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    bars: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.2.6 3.5 2.4 3.5 5.5"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    left: '<path d="M15 5l-7 7 7 7"/>',
+    right: '<path d="M9 5l7 7-7 7"/>',
+    repeat: '<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>'
+  };
+
+  var db = null, view = 'home', form = null, openRow = null, openDebt = null, showSettled = false, openSub = null, showGone = false, toast = '', toastTimer = null, storageOk = true;
+  var repMonth = todayStr().slice(0, 7);
+  var ui = { repMode: 'month', insRange: '6', range: 'month', from: '', to: '', confirm: null, msg: '', backup: '', showBackup: false, importText: '', fix: {}, setup: { cheque: '', savings: '' } };
+
+  /* ---------- helpers ---------- */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function daysAgo(n) { var d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmt(n) { return Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function money(n) { return (n < -0.004 ? '−' : '') + fmt(n); }
+  function parseAmt(s) { var n = parseFloat(String(s).replace(/,/g, '').trim()); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function svg(p, size) { return '<svg viewBox="0 0 24 24" width="' + (size || 22) + '" height="' + (size || 22) + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; }
+  function dateLabel(s) {
+    if (s === todayStr()) return 'Today';
+    if (s === daysAgo(1)) return 'Yesterday';
+    return parseInt(s.slice(8, 10), 10) + ' ' + MON[parseInt(s.slice(5, 7), 10) - 1];
+  }
+  function monthName(m) { return MONFULL[parseInt(m.slice(5, 7), 10) - 1] + ' ' + m.slice(0, 4); }
+  function addMonth(m, d) {
+    var y = parseInt(m.slice(0, 4), 10), mo = parseInt(m.slice(5, 7), 10) - 1 + d;
+    y += Math.floor(mo / 12); mo = ((mo % 12) + 12) % 12;
+    return y + '-' + pad(mo + 1);
+  }
+  function accName(id) { var a = db.accounts.filter(function (x) { return x.id === id; })[0]; return a ? a.name : id; }
+
+  /* ---------- storage ---------- */
+  function load() { try { var s = localStorage.getItem(KEY); if (s) { var o = JSON.parse(s); if (o && o.accounts && o.entries) { if (!o.debts) o.debts = []; if (!o.subs) o.subs = []; return o; } } } catch (e) {} return null; }
+  function save() {
+    try { if (db) localStorage.setItem(KEY, JSON.stringify(db)); else localStorage.removeItem(KEY); storageOk = true; }
+    catch (e) { storageOk = false; }
+  }
+
+  /* ---------- money maths ---------- */
+  function bal(id) {
+    var a = db.accounts.filter(function (x) { return x.id === id; })[0];
+    var b = a ? a.opening : 0;
+    db.entries.forEach(function (e) {
+      if ((e.type === 'deposit' || e.type === 'pay') && e.account === id) b += e.amount;
+      else if (e.type === 'spend' && e.account === id) b -= e.amount;
+      else if (e.type === 'transfer') { if (e.account === id) b -= e.amount; if (e.to === id) b += e.amount; }
+      else if (e.type === 'adjust' && e.account === id) b += e.amount;
+      else if (e.type === 'lend' && e.account === id) b -= e.amount;
+      else if (e.type === 'repay' && e.account === id) b += e.amount;
+    });
+    return Math.round(b * 100) / 100;
+  }
+  function cutsTotal(e) { var t = 0; (e.cuts || []).forEach(function (c) { t += c.amount; }); return Math.round(t * 100) / 100; }
+  function lastPay() { return sorted().filter(function (e) { return e.type === 'pay'; })[0]; }
+  function sorted() {
+    return db.entries.slice().sort(function (a, b) { return b.date.localeCompare(a.date) || ((b.t || 0) - (a.t || 0)); });
+  }
+  function stats(m) {
+    var s = { ins: 0, outs: 0, moved: 0, cuts: 0, lent: 0, repaid: 0, count: 0, cats: {} };
+    db.entries.forEach(function (e) {
+      if (e.date.slice(0, 7) !== m) return;
+      s.count++;
+      if (e.type === 'deposit') s.ins += e.amount;
+      else if (e.type === 'pay') { s.ins += e.amount; s.cuts += cutsTotal(e); }
+      else if (e.type === 'lend') s.lent += e.amount;
+      else if (e.type === 'repay') s.repaid += e.amount;
+      else if (e.type === 'spend') { s.outs += e.amount; var c = e.cat || 'Other'; s.cats[c] = (s.cats[c] || 0) + e.amount; }
+      else if (e.type === 'transfer') s.moved += e.amount;
+    });
+    return s;
+  }
+
+  /* ---------- entry text ---------- */
+  function entryTitle(e) {
+    if (e.type === 'spend') return e.reason || e.cat || 'Spent';
+    if (e.type === 'pay') return e.reason || 'Pay';
+    if (e.type === 'lend') return 'Lent to ' + (e.who || 'someone');
+    if (e.type === 'repay') return 'Paid back by ' + (e.who || 'someone');
+    if (e.type === 'deposit') return e.reason || 'Deposit';
+    if (e.type === 'transfer') return accName(e.account) + ' to ' + accName(e.to);
+    return 'Balance fix';
+  }
+  function entryMeta(e) {
+    var d = dateLabel(e.date);
+    if (e.type === 'spend') return (e.cat === 'Credit' && e.who ? 'Credit for ' + e.who : (e.cat || 'Other')) + ' · ' + accName(e.account) + ' · ' + d;
+    if (e.type === 'transfer') return 'Transfer · ' + d;
+    if (e.type === 'pay') return 'Pay · ' + accName(e.account) + ' · ' + d;
+    if (e.type === 'lend') return 'Lent · ' + accName(e.account) + ' · ' + d;
+    if (e.type === 'repay') return 'Paid back · ' + accName(e.account) + ' · ' + d;
+    return accName(e.account) + ' · ' + d;
+  }
+  function entryAmt(e) {
+    if (e.type === 'spend') return { t: '−' + fmt(e.amount), c: 'neg' };
+    if (e.type === 'deposit' || e.type === 'pay' || e.type === 'repay') return { t: '+' + fmt(e.amount), c: 'pos' };
+    if (e.type === 'lend') return { t: '−' + fmt(e.amount), c: 'neg' };
+    if (e.type === 'transfer') return { t: fmt(e.amount), c: '' };
+    return { t: (e.amount < 0 ? '−' : '+') + fmt(e.amount), c: e.amount < 0 ? 'neg' : 'pos' };
+  }
+  function rowHTML(e, interactive) {
+    var a = entryAmt(e);
+    var inner = '<span class="t"><b>' + esc(entryTitle(e)) + '</b><span class="muted small">' + esc(entryMeta(e)) + '</span></span><span class="a num ' + a.c + '">' + a.t + '</span>';
+    if (!interactive) return '<div class="row" style="cursor:default">' + inner + '</div>';
+    var out = '<button class="row" data-act="toggleRow" data-id="' + e.id + '" aria-expanded="' + (openRow === e.id) + '">' + inner + '</button>';
+    if (openRow === e.id) {
+      if (e.type === 'pay') {
+        out += '<div class="rowact" style="display:block"><div class="small muted">Before cuts ' + fmt(e.gross || e.amount) + '</div>' +
+          (e.cuts || []).map(function (c) { return '<div class="small">' + esc(c.name) + ' −' + fmt(c.amount) + '</div>'; }).join('') + '</div>';
+      }
+      if (ui.confirm === 'del:' + e.id) {
+        out += '<div class="rowact"><span class="small">Delete this entry? Balances change back.</span><button class="btn btn-sm btn-danger" data-act="doDelete" data-id="' + e.id + '">Yes, delete</button><button class="btn2 btn-sm" data-act="keep">Keep it</button></div>';
+      } else {
+        out += '<div class="rowact"><button class="btn2 btn-sm danger" data-act="askDelete" data-id="' + e.id + '">Delete entry</button></div>';
+      }
+    }
+    return out;
+  }
+
+  /* ---------- views ---------- */
+  function setupHTML() {
+    return '<div class="stack"><div><div class="eyebrow">Welcome</div><h1>Money Tracker</h1></div>' +
+      '<p class="muted">Enter what is in each account right now. The app only keeps balances and the entries you type in. It never asks for card or bank login details.</p>' +
+      '<div><label class="lbl" for="set-cheque" style="margin-top:0">Cheque balance (WST)</label><input id="set-cheque" class="inp" inputmode="decimal" placeholder="0.00" value="' + esc(ui.setup.cheque) + '"></div>' +
+      '<div><label class="lbl" for="set-savings" style="margin-top:0">Savings balance (WST)</label><input id="set-savings" class="inp" inputmode="decimal" placeholder="0.00" value="' + esc(ui.setup.savings) + '"></div>' +
+      (ui.msg ? '<p class="err" role="alert">' + esc(ui.msg) + '</p>' : '') +
+      '<button class="btn" data-act="startSetup">Start tracking</button>' +
+      '<button class="btn2" data-act="loadDemo">Look around with example data first</button></div>';
+  }
+  function bannerHTML() {
+    var out = '';
+    if (!storageOk) out += '<div class="banner"><span>This browser is not keeping your data. Copy a backup from More.</span></div>';
+    if (db && db.demo) out += '<div class="banner"><span>You are looking at example data.</span><button class="linkbtn" data-act="clearDemo">Clear it</button></div>';
+    return out;
+  }
+  function homeHTML() {
+    var now = todayStr(), s = stats(now.slice(0, 7)), total = 0, d = new Date();
+    var cards = db.accounts.map(function (a) {
+      var b = bal(a.id); total += b;
+      return '<div class="card acc"><div class="acc-h"><span class="dot" style="background:' + (a.id === 'cheque' ? 'var(--accent)' : 'var(--gold)') + '"></span><span class="muted">' + esc(a.name) + '</span></div><div class="num acc-n">' + money(b) + '</div></div>';
+    }).join('');
+    var recent = sorted().slice(0, 5).map(function (e) { return rowHTML(e, false); }).join('');
+    return '<div class="stack">' +
+      '<div><div class="eyebrow">' + DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONFULL[d.getMonth()] + '</div><h1>Overview</h1></div>' +
+      '<div><div class="eyebrow">Total across accounts</div><div class="total"><span class="cur">WST</span><span class="big">' + money(total) + '</span></div></div>' +
+      '<div class="grid2">' + cards + '</div>' +
+      '<div class="card stack" style="gap:10px"><div class="sec-h"><h2>' + MONFULL[d.getMonth()] + ' so far</h2><button class="linkbtn" data-act="goReports">Full report</button></div>' +
+      '<div class="grid3"><div class="stat"><span class="eyebrow small">In</span><span class="num pos">+' + fmt(s.ins) + '</span></div>' +
+      '<div class="stat"><span class="eyebrow small">Out</span><span class="num neg">−' + fmt(s.outs) + '</span></div>' +
+      '<div class="stat"><span class="eyebrow small">Moved</span><span class="num">' + fmt(s.moved) + '</span></div></div></div>' +
+      '<div class="card sec-h"><div><h2>Pay day</h2><p class="note" style="margin-top:2px">Record your pay and what was taken out.</p></div><button class="btn2 btn-sm" data-act="openPay" style="flex:none">Log pay</button></div>' +
+      '<div><div class="sec-h"><h2>Recent</h2><button class="linkbtn" data-act="tab" data-v="history">See all</button></div>' +
+      (recent || '<p class="empty">Nothing logged yet. Tap Log money to add your first entry.</p>') + '</div></div>';
+  }
+  function historyHTML() {
+    var list = sorted(), out = '', last = '';
+    list.forEach(function (e) {
+      var m = e.date.slice(0, 7);
+      if (m !== last) { out += '<div class="mhead">' + monthName(m) + '</div>'; last = m; }
+      out += rowHTML(e, true);
+    });
+    return '<div class="stack"><div><div class="eyebrow">Every entry</div><h1>History</h1></div>' +
+      '<div>' + (out || '<p class="empty">No entries yet.</p>') + '</div>' +
+      (list.length ? '<p class="note">Tap an entry to delete it.</p>' : '') + '</div>';
+  }
+  var PAL = ['#0F8B8B', '#C9882A', '#C2543A', '#4A6FA5', '#8A63B5', '#6F9A3A', '#9A9A9A'];
+  function insightsHTML() {
+    var n = parseInt(ui.insRange, 10), cur = todayStr().slice(0, 7), startM = addMonth(cur, -(n - 1));
+    var rows = db.entries.filter(function (e) { return e.type === 'spend' && e.date.slice(0, 7) >= startM; });
+    var rng = [['3', '3 months'], ['6', '6 months'], ['12', '12 months']].map(function (r) { return '<button class="chip" data-act="insRange" data-v="' + r[0] + '" aria-pressed="' + (ui.insRange === r[0]) + '">' + r[1] + '</button>'; }).join('');
+    var head = '<div><div class="chips" style="margin-top:0" role="group" aria-label="Period">' + rng + '</div></div>';
+    if (!rows.length) return head + '<p class="empty">Nothing spent in this period yet. Log some spending and charts will appear here.</p>';
+    var tot = 0, cats = {}, reasons = {}, byMonth = {};
+    rows.forEach(function (e) {
+      tot += e.amount; var c = e.cat || 'Other';
+      if (!cats[c]) cats[c] = { amt: 0, n: 0 }; cats[c].amt += e.amount; cats[c].n++;
+      var rk = (e.reason || '').trim().toLowerCase();
+      if (rk) { if (!reasons[rk]) reasons[rk] = { name: e.reason.trim(), amt: 0, n: 0 }; reasons[rk].amt += e.amount; reasons[rk].n++; }
+      var mk = e.date.slice(0, 7); byMonth[mk] = (byMonth[mk] || 0) + e.amount;
+    });
+    var ck = Object.keys(cats).sort(function (a, b) { return cats[b].amt - cats[a].amt; });
+    var cum = 0, segs = '', legend = '';
+    ck.forEach(function (k, i) {
+      var p = cats[k].amt / tot * 100, col = PAL[Math.min(i, PAL.length - 1)];
+      segs += '<circle cx="21" cy="21" r="15.915" fill="none" stroke="' + col + '" stroke-width="6" stroke-dasharray="' + p.toFixed(2) + ' ' + (100 - p).toFixed(2) + '" stroke-dashoffset="' + (25 - cum).toFixed(2) + '"/>';
+      cum += p;
+      legend += '<div class="sec-h" style="min-height:32px"><span style="display:flex;align-items:center;gap:8px"><i style="width:12px;height:12px;border-radius:3px;background:' + col + ';display:inline-block"></i>' + esc(k) + '</span><span><b class="num">' + fmt(cats[k].amt) + '</b> <span class="muted small">' + Math.round(p) + '%</span></span></div>';
+    });
+    var donut = '<div style="display:flex;align-items:center;gap:16px"><svg viewBox="0 0 42 42" width="130" height="130" role="img" aria-label="Spending by reason: ' + ck.map(function (k) { return k + ' ' + Math.round(cats[k].amt / tot * 100) + '%'; }).join(', ') + '"><circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--track)" stroke-width="6"/>' + segs + '</svg><div style="flex:1;min-width:0"><span class="eyebrow small">Spent in total</span><div class="num" style="font-size:22px">' + fmt(tot) + '</div></div></div>';
+    var mons = [], mmax = 1;
+    for (var i = n - 1; i >= 0; i--) { var m = addMonth(cur, -i); mons.push({ m: m, v: byMonth[m] || 0 }); if ((byMonth[m] || 0) > mmax) mmax = byMonth[m]; }
+    var mbars = mons.map(function (x) {
+      return '<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px"><span class="small num" style="font-size:' + (n > 6 ? 9 : 11) + 'px">' + (x.v ? Math.round(x.v) : '') + '</span><div style="width:100%;max-width:30px;height:' + Math.round(x.v / mmax * 100) + 'px;min-height:2px;border-radius:6px 6px 0 0;background:' + (x.m === cur ? 'var(--accent)' : 'var(--gold)') + '"></div></div>';
+    }).join('');
+    var mlabs = mons.map(function (x) { return '<span class="small muted" style="flex:1;min-width:0;text-align:center">' + MON[parseInt(x.m.slice(5, 7), 10) - 1].slice(0, n > 6 ? 1 : 3) + '</span>'; }).join('');
+    var byCount = ck.slice().sort(function (a, b) { return cats[b].n - cats[a].n; });
+    var freq = byCount.map(function (k) {
+      return '<div class="sec-h" style="min-height:44px;border-bottom:1px solid var(--line)"><span class="t" style="display:flex;flex-direction:column"><b>' + esc(k) + '</b><span class="muted small">' + cats[k].n + ' time' + (cats[k].n === 1 ? '' : 's') + ' · about ' + fmt(cats[k].amt / cats[k].n) + ' each</span></span><span class="num">' + fmt(cats[k].amt) + '</span></div>';
+    }).join('');
+    var sentence = ck[0] === byCount[0] ? 'Your biggest spending, ' + ck[0] + ', is also what you spend on most often.' : 'You spend the most on ' + ck[0] + ', but you spend on ' + byCount[0] + ' most often.';
+    var rk2 = Object.keys(reasons).sort(function (a, b) { return reasons[b].amt - reasons[a].amt; }).slice(0, 5);
+    var top = rk2.map(function (k) {
+      return '<div class="sec-h" style="min-height:44px;border-bottom:1px solid var(--line)"><span class="t" style="display:flex;flex-direction:column"><b>' + esc(reasons[k].name) + '</b><span class="muted small">' + reasons[k].n + ' time' + (reasons[k].n === 1 ? '' : 's') + '</span></span><span class="num">' + fmt(reasons[k].amt) + '</span></div>';
+    }).join('');
+    return head +
+      '<div class="card stack" style="gap:12px"><h2>Where it goes</h2>' + donut + '<div>' + legend + '</div></div>' +
+      '<div class="card stack" style="gap:8px"><h2>Spending by month</h2><div role="img" aria-label="Spent each month: ' + mons.map(function (x) { return MON[parseInt(x.m.slice(5, 7), 10) - 1] + ' ' + Math.round(x.v); }).join(', ') + '" style="display:flex;gap:' + (n > 6 ? 3 : 8) + 'px;height:126px">' + mbars + '</div><div style="display:flex;gap:' + (n > 6 ? 3 : 8) + 'px">' + mlabs + '</div><p class="note">Gold bars are past months and the green bar is this month so far.</p></div>' +
+      '<div class="card stack" style="gap:4px"><h2>How often vs how much</h2><p class="note" style="margin-bottom:6px">' + sentence + '</p>' + freq + '</div>' +
+      (top ? '<div class="card stack" style="gap:4px"><h2>Your biggest single reasons</h2>' + top + '</div>' : '');
+  }
+  function reportsHTML() {
+    var repTabs = '<div class="chips" style="margin-top:0" role="group" aria-label="Report type"><button class="chip" data-act="repMode" data-v="month" aria-pressed="' + (ui.repMode !== 'insights') + '">Monthly</button><button class="chip" data-act="repMode" data-v="insights" aria-pressed="' + (ui.repMode === 'insights') + '">Insights</button></div>';
+    if (ui.repMode === 'insights') return '<div class="stack"><div><div class="eyebrow">Where your money goes</div><h1>Insights</h1></div>' + repTabs + insightsHTML() + '</div>';
+    var cur = todayStr().slice(0, 7), s = stats(repMonth), left = s.ins - s.outs;
+    var keys = Object.keys(s.cats).sort(function (a, b) { return s.cats[b] - s.cats[a]; });
+    var max = keys.length ? s.cats[keys[0]] : 1;
+    var bars = keys.map(function (k) {
+      return '<div class="brow"><div class="l"><span>' + esc(k) + '</span><span class="num">' + fmt(s.cats[k]) + '</span></div><div class="bar"><i style="width:' + Math.max(3, Math.round(s.cats[k] / max * 100)) + '%"></i></div></div>';
+    }).join('');
+    var months = [];
+    for (var i = 0; i < 6; i++) {
+      var m = addMonth(repMonth, -i), st = stats(m);
+      if (st.count || i === 0) months.push({ m: m, st: st });
+    }
+    var earlier = months.map(function (x) {
+      return '<button class="row" data-act="gotoMonth" data-v="' + x.m + '"' + (x.m === repMonth ? ' aria-current="true"' : '') + '><span class="t"><b>' + monthName(x.m) + '</b></span><span class="muted small">In ' + fmt(x.st.ins) + ' · Out ' + fmt(x.st.outs) + '</span></button>';
+    }).join('');
+    return '<div class="stack">' + repTabs + '<div class="month-nav"><h1>' + monthName(repMonth) + '</h1><div class="stepper">' +
+      '<button data-act="prevMonth" aria-label="Previous month">' + svg(ICON.left, 20) + '</button>' +
+      '<button data-act="nextMonth" aria-label="Next month"' + (repMonth >= cur ? ' disabled' : '') + '>' + svg(ICON.right, 20) + '</button></div></div>' +
+      '<div class="card grid3"><div class="stat"><span class="eyebrow small">Money in</span><span class="num pos">+' + fmt(s.ins) + '</span></div>' +
+      '<div class="stat"><span class="eyebrow small">Money out</span><span class="num neg">−' + fmt(s.outs) + '</span></div>' +
+      '<div class="stat"><span class="eyebrow small">Left over</span><span class="num">' + money(left) + '</span></div></div>' +
+      (s.moved ? '<p class="note">Moved between your accounts: ' + fmt(s.moved) + '. Transfers are not counted as spending.</p>' : '') +
+      (s.lent || s.repaid ? '<p class="note">Lent out ' + fmt(s.lent) + ', paid back to you ' + fmt(s.repaid) + '. Not counted as spending or income.</p>' : '') +
+      (s.cuts ? '<button class="row" data-act="tab" data-v="cuts" style="border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--surface)"><span class="t"><b>Pay cuts</b><span class="muted small">Tax, NPF and others this month</span></span><span class="a num neg">−' + fmt(s.cuts) + '</span></button>' : '') +
+      '<div class="stack" style="gap:12px"><h2>Spending by reason</h2>' + (bars || '<p class="empty" style="padding:0">No spending logged for this month.</p>') + '</div>' +
+      '<div><h2 style="margin-bottom:2px">Month by month</h2>' + earlier + '</div></div>';
+  }
+  function debtLeft(d) { var p = 0; (d.paid || []).forEach(function (x) { p += x.amount; }); return Math.round((d.amount - p) * 100) / 100; }
+  function sheetShell(title, inner) {
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="wrap"><div class="sheet-h"><h1>' + esc(title) + '</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' + inner + '</div></div>';
+  }
+  function srcChips(sel) {
+    var chips = db.accounts.map(function (a) {
+      return '<button class="achip" data-act="fsrc" data-v="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+    });
+    chips.push('<button class="achip" data-act="fsrc" data-v="cash" aria-pressed="' + (sel === 'cash') + '"><b>Cash</b><span class="muted small">No account changes</span></button>');
+    return '<div class="achips">' + chips.join('') + '</div>';
+  }
+  function debtSheetHTML() {
+    var f = form;
+    return sheetShell('Add a debt',
+      '<label class="lbl" for="d-name" style="margin-top:8px">Who owes you?</label><input id="d-name" class="inp" placeholder="Name" autocomplete="off" value="' + esc(f.name) + '">' +
+      '<label class="lbl" for="d-amount">How much?</label><div class="amt"><span>WST</span><input id="d-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.amount) + '"></div>' +
+      '<label class="lbl" for="d-date">Date taken</label><input id="d-date" class="inp" type="date" value="' + esc(f.date) + '">' +
+      '<label class="lbl" for="d-due">Pay me back by (optional)</label><input id="d-due" class="inp" type="date" value="' + esc(f.due) + '">' +
+      '<label class="lbl" for="d-note">What was it for? (optional)</label><input id="d-note" class="inp" placeholder="e.g. fuel money" value="' + esc(f.note) + '">' +
+      '<div class="lbl">Where did the money come from?</div>' + srcChips(f.from) +
+      '<p class="note" style="margin-top:8px">Taking it from an account also logs the amount as money out of that account.</p>' +
+      (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
+      '<div class="save"><button class="btn" data-act="saveDebt">Save debt</button></div>');
+  }
+  function repaySheetHTML() {
+    var f = form, d = db.debts.filter(function (x) { return x.id === f.debtId; })[0];
+    if (!d) return '';
+    return sheetShell('Record a payment',
+      '<p class="muted" style="margin-top:4px">' + esc(d.name) + ' still owes <strong style="color:var(--fg)">' + fmt(debtLeft(d)) + '</strong>.</p>' +
+      '<label class="lbl" for="r-amount">How much did they pay?</label><div class="amt"><span>WST</span><input id="r-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.amount) + '"></div>' +
+      '<label class="lbl" for="r-date">Date</label><input id="r-date" class="inp" type="date" value="' + esc(f.date) + '">' +
+      '<div class="lbl">Where did it go?</div>' + srcChips(f.into) +
+      '<p class="note" style="margin-top:8px">Paying into an account also adds the amount to that account.</p>' +
+      (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
+      '<div class="save"><button class="btn" data-act="saveRepay">Save payment</button></div>');
+  }
+  function owedHTML() {
+    var t = todayStr(), open = [], done = [], total = 0;
+    db.debts.forEach(function (d) { (debtLeft(d) > 0.004 ? open : done).push(d); });
+    open.forEach(function (d) { total += debtLeft(d); });
+    open.sort(function (a, b) { return a.date.localeCompare(b.date); });
+    function card(d) {
+      var left = debtLeft(d), over = left > 0.004 && d.due && d.due < t;
+      var status = left <= 0.004 ? 'Paid back' : over ? 'Overdue' : (left < d.amount - 0.004 ? 'Part paid' : 'Not paid yet');
+      var cls = left <= 0.004 ? 'ok' : over ? 'over' : (left < d.amount - 0.004 ? 'part' : 'none');
+      var meta = 'Took ' + dateLabel(d.date) + (d.note ? ' · ' + d.note : '') + (d.due && left > 0.004 ? ' · due ' + dateLabel(d.due) : '');
+      var out = '<button class="row" data-act="toggleDebt" data-id="' + d.id + '" aria-expanded="' + (openDebt === d.id) + '"><span class="t"><b>' + esc(d.name) + '</b><span class="muted small">' + esc(meta) + '</span><span class="chipx ' + cls + '">' + status + '</span></span>' +
+        '<span style="text-align:right"><span class="num" style="font-size:20px">' + fmt(left) + '</span><br><span class="muted small">of ' + fmt(d.amount) + '</span></span></button>';
+      if (openDebt === d.id) {
+        var pays = (d.paid || []).map(function (p) { return '<div class="small muted">Paid ' + fmt(p.amount) + ' on ' + dateLabel(p.date) + '</div>'; }).join('');
+        if (pays) out += '<div class="rowact" style="display:block">' + pays + '</div>';
+        if (ui.confirm === 'ddel:' + d.id) {
+          out += '<div class="rowact"><span class="small">Delete this debt? Money entries in History stay.</span><button class="btn btn-sm btn-danger" data-act="doDebtDel" data-id="' + d.id + '">Yes, delete</button><button class="btn2 btn-sm" data-act="keep">Keep it</button></div>';
+        } else {
+          out += '<div class="rowact">' + (left > 0.004 ? '<button class="btn btn-sm" data-act="openRepay" data-id="' + d.id + '">Record payment</button>' : '') + '<button class="btn2 btn-sm danger" data-act="askDebtDel" data-id="' + d.id + '">Delete</button></div>';
+        }
+      }
+      return out;
+    }
+    return '<div class="stack"><div><div class="eyebrow">Money people took from you</div><h1>Owed to you</h1></div>' +
+      '<div class="card stack" style="gap:2px"><span class="eyebrow">Still owed' + (open.length ? ' across ' + open.length + (open.length === 1 ? ' person' : ' people') : '') + '</span><div class="total"><span class="cur">WST</span><span class="big">' + fmt(total) + '</span></div></div>' +
+      '<div><h2 style="margin-bottom:2px">Open debts</h2>' + (open.map(card).join('') || '<p class="empty">Nobody owes you anything right now. Tap Add a debt when you lend money.</p>') + '</div>' +
+      (done.length ? '<div><button class="linkbtn" data-act="toggleSettled">' + (showSettled ? 'Hide' : 'Show') + ' paid back (' + done.length + ')</button>' + (showSettled ? done.map(card).join('') : '') + '</div>' : '') + '</div>';
+  }
+  function creditHTML() {
+    var credits = sorted().filter(function (e) { return e.type === 'spend' && e.cat === 'Credit'; });
+    var m = todayStr().slice(0, 7), mine = 0, others = 0;
+    credits.forEach(function (e) { if (e.date.slice(0, 7) !== m) return; if (e.who) others += e.amount; else mine += e.amount; });
+    var tot = mine + others, pct = tot ? Math.round(mine / tot * 100) : 0;
+    var out = '', last = '';
+    credits.forEach(function (e) {
+      var mk = e.date.slice(0, 7);
+      if (mk !== last) { out += '<div class="mhead">' + monthName(mk) + '</div>'; last = mk; }
+      out += '<div class="row" style="cursor:default"><span class="t"><b>' + esc(e.who ? 'For ' + e.who : 'For you') + '</b><span class="muted small">' + esc(accName(e.account) + ' · ' + dateLabel(e.date)) + '</span></span><span class="a num neg">−' + fmt(e.amount) + '</span></div>';
+      if (e.who) out += '<div class="rowact" style="padding:6px 0">' + (e.debtId ? '<span class="small muted">Added to Owed</span>' : '<span class="small muted">A gift, unless you add it to Owed</span><button class="btn2 btn-sm" data-act="credToOwed" data-id="' + e.id + '">Add to Owed</button>') + '</div>';
+    });
+    return '<div class="stack"><div><div class="eyebrow">Top-ups you have bought</div><h1>Phone credit</h1></div>' +
+      '<div class="card stack" style="gap:10px"><div><span class="eyebrow">' + monthName(m) + ' so far</span><div class="total"><span class="cur">WST</span><span class="big">' + fmt(tot) + '</span></div></div>' +
+      '<div class="split" role="img" aria-label="' + fmt(mine) + ' for you, ' + fmt(others) + ' for others"><i style="display:block;width:' + pct + '%;background:var(--accent)"></i><i style="display:block;flex:1;background:var(--gold)"></i></div>' +
+      '<div class="sec-h small"><span><b class="num">' + fmt(mine) + '</b> <span class="muted">for you</span></span><span><b class="num">' + fmt(others) + '</b> <span class="muted">for others</span></span></div></div>' +
+      '<div><h2 style="margin-bottom:2px">Top-ups</h2>' + (out || '<p class="empty">No phone credit logged yet. Tap Log a top-up to add one.</p>') + '</div>' +
+      '<p class="note">Credit for someone else counts as a gift unless you add it to Owed.</p></div>';
+  }
+  /* ---------- subscriptions ---------- */
+  function fromDate(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function addCycle(s, cy, n) {
+    var p = s.split('-'), y = +p[0], m = +p[1] - 1, d = +p[2];
+    if (cy === 'week') return fromDate(new Date(y, m, d + 7 * n));
+    var t = new Date(y, m + (cy === 'year' ? 12 * n : n), 1);
+    var last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    t.setDate(Math.min(d, last));
+    return fromDate(t);
+  }
+  function dayDiff(a, b) { var x = a.split('-'), y = b.split('-'); return Math.round((Date.UTC(+y[0], +y[1] - 1, +y[2]) - Date.UTC(+x[0], +x[1] - 1, +x[2])) / 864e5); }
+  function shortD(s) { return parseInt(s.slice(8, 10), 10) + ' ' + MON[parseInt(s.slice(5, 7), 10) - 1]; }
+  function perMonth(s) { return s.cycle === 'week' ? s.cost * 52 / 12 : s.cycle === 'year' ? s.cost / 12 : s.cost; }
+  function usesIn(s, from, to) { return (s.uses || []).filter(function (u) { return u >= from && u < to; }).length; }
+  function subWin(s, i) { return [addCycle(s.renews, s.cycle, -(i + 1)), addCycle(s.renews, s.cycle, -i)]; }
+  function activeSubs() { return db.subs.filter(function (s) { return !s.cancelled; }); }
+  function subInfo(s) {
+    var w = subWin(s, 0), t = todayStr(), used = usesIn(s, w[0], w[1]);
+    var start = s.since && s.since > w[0] ? s.since : w[0];
+    var total = Math.max(1, dayDiff(start, w[1])), el = Math.min(total, Math.max(0, dayDiff(start, t))), f = el / total;
+    var days = dayDiff(t, s.renews), st, cls;
+    if (used >= s.aim) { st = 'Using it well'; cls = 'ok'; }
+    else if ((used === 0 && f >= 0.4) || (used / s.aim < 0.34 && f >= 0.6)) { st = 'Barely used'; cls = 'over'; }
+    else { st = 'On track'; cls = 'none'; }
+    return { used: used, days: days, due: days <= 0, st: st, cls: cls, per: used ? s.cost / used : null };
+  }
+  function whenText(i) {
+    return i.days < 0 ? 'Renewal was ' + (-i.days) + ' day' + (-i.days === 1 ? '' : 's') + ' ago' : i.days === 0 ? 'Renews today' : 'Renews in ' + i.days + ' day' + (i.days === 1 ? '' : 's');
+  }
+  function pendingCheck() {
+    return activeSubs().filter(function (s) { return dayDiff(todayStr(), s.renews) <= 3 && s.checked !== s.renews; });
+  }
+  function renewalCheck() {
+    var p = pendingCheck(); if (!p.length) return '';
+    var s = p[0], i = subInfo(s);
+    var btns = ui.confirm === 'scancel:' + s.id
+      ? '<span class="small">Mark it as cancelled? Remember to cancel with the provider too.</span><button class="btn btn-sm btn-danger" data-act="doCancelSub" data-id="' + s.id + '">Yes, cancel it</button><button class="btn2 btn-sm" data-act="keep">Not yet</button>'
+      : '<button class="btn btn-sm" data-act="keepSub" data-id="' + s.id + '">Keep it</button><button class="btn2 btn-sm danger" data-act="askCancelSub" data-id="' + s.id + '">Cancel it</button>';
+    return '<div class="stack" style="margin-bottom:16px"><div class="card stack" style="gap:8px;border-color:var(--gold)"><span class="eyebrow">Renewal check' + (p.length > 1 ? ' (1 of ' + p.length + ')' : '') + '</span><h2>Still want ' + esc(s.name) + '?</h2>' +
+      '<p class="muted">' + whenText(i) + ' for WST ' + fmt(s.cost) + '. You used it ' + i.used + ' of ' + s.aim + ' times this ' + s.cycle + (i.per !== null ? ', about WST ' + fmt(i.per) + ' each time.' : '.') + '</p>' +
+      '<div class="rowact" style="padding:0;border:0">' + btns + '</div></div></div>';
+  }
+  function subCard(s) {
+    var i = subInfo(s), pct = Math.min(100, Math.round(i.used / s.aim * 100));
+    return '<div class="card stack" style="gap:10px">' +
+      '<button class="row" data-act="openSub" data-id="' + s.id + '" style="padding:0;border:0"><span class="t"><b>' + esc(s.name) + '</b><span class="muted small">' + fmt(s.cost) + ' per ' + s.cycle + ' · ' + whenText(i) + '</span></span><span class="chipx ' + i.cls + '" style="align-self:center">' + i.st + '</span></button>' +
+      '<div class="split" role="img" aria-label="Used ' + i.used + ' of ' + s.aim + '"><i style="display:block;width:' + pct + '%;background:var(--accent)"></i></div>' +
+      '<div class="sec-h small"><span><b class="num">' + i.used + '</b> of ' + s.aim + ' this ' + s.cycle + '</span><span class="muted">' + (i.per !== null ? 'WST ' + fmt(i.per) + ' per use' : 'No uses yet') + '</span></div>' +
+      '<div class="rowact" style="padding:0;border:0"><button class="btn btn-sm" data-act="useSub" data-id="' + s.id + '">+1 use</button>' + (i.due ? '<button class="btn2 btn-sm" data-act="paySub" data-id="' + s.id + '">Log renewal</button>' : '') + '</div></div>';
+  }
+  function subsHTML() {
+    if (openSub) { var os = db.subs.filter(function (x) { return x.id === openSub; })[0]; if (os) return subDetailHTML(os); openSub = null; }
+    var act = activeSubs().sort(function (a, b) { return a.renews.localeCompare(b.renews); });
+    var gone = db.subs.filter(function (s) { return s.cancelled; }), tot = 0;
+    act.forEach(function (s) { tot += perMonth(s); });
+    var cancelled = gone.length ? '<div><button class="linkbtn" data-act="toggleGone">' + (showGone ? 'Hide' : 'Show') + ' cancelled (' + gone.length + ')</button>' + (showGone ? gone.map(function (s) {
+      return '<div class="rowact"><span class="t" style="flex:1"><b>' + esc(s.name) + '</b><br><span class="muted small">Cancelled ' + dateLabel(s.cancelled) + '</span></span><button class="btn2 btn-sm" data-act="restoreSub" data-id="' + s.id + '">Bring back</button></div>';
+    }).join('') : '') + '</div>' : '';
+    return '<div class="stack"><div><div class="eyebrow">Things that renew</div><h1>Subscriptions</h1></div>' +
+      '<div class="card stack" style="gap:2px"><span class="eyebrow">Costs about this much each month</span><div class="total"><span class="cur">WST</span><span class="big">' + fmt(tot) + '</span></div><span class="note">Across ' + act.length + ' subscription' + (act.length === 1 ? '' : 's') + '. Tap +1 use each time you use one.</span></div>' +
+      (act.length ? act.map(subCard).join('') : '<p class="empty">No subscriptions yet. Tap Add a subscription to start tracking one.</p>') + cancelled + '</div>';
+  }
+  function subDetailHTML(s) {
+    var i = subInfo(s), data = [], max = Math.max(s.aim, 1), sum = 0;
+    for (var k = 5; k >= 0; k--) { var w = subWin(s, k), u = usesIn(s, w[0], w[1]); data.push({ u: u, lab: shortD(w[0]) }); if (u > max) max = u; sum += u; }
+    var bars = data.map(function (d) {
+      var h = Math.round(d.u / max * 100);
+      return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px"><span class="small num">' + d.u + '</span><div style="width:100%;max-width:34px;height:' + h + 'px;min-height:2px;border-radius:6px 6px 0 0;background:' + (d.u >= s.aim ? 'var(--accent)' : 'var(--gold)') + '"></div></div>';
+    }).join('');
+    var labs = data.map(function (d) { return '<span class="small muted" style="flex:1;text-align:center">' + d.lab + '</span>'; }).join('');
+    var recent = (s.uses || []).slice().sort().reverse().slice(0, 5).map(function (u) { return '<div class="small muted">Used on ' + shortD(u) + '</div>'; }).join('');
+    var del = ui.confirm === 'sdel:' + s.id
+      ? '<div class="rowact" style="border:0"><span class="small">Delete this subscription and its usage history? Money entries stay.</span><button class="btn btn-sm btn-danger" data-act="doSubDel" data-id="' + s.id + '">Yes, delete</button><button class="btn2 btn-sm" data-act="keep">Keep it</button></div>'
+      : '<button class="btn2 danger" data-act="askSubDel" data-id="' + s.id + '">Delete subscription</button>';
+    var canc = s.cancelled ? '' : (ui.confirm === 'scancel:' + s.id
+      ? '<div class="rowact" style="border:0"><span class="small">Mark it as cancelled? Remember to cancel with the provider too.</span><button class="btn btn-sm btn-danger" data-act="doCancelSub" data-id="' + s.id + '">Yes, cancel it</button><button class="btn2 btn-sm" data-act="keep">Not yet</button></div>'
+      : '<button class="btn2" data-act="askCancelSub" data-id="' + s.id + '">I cancelled it</button>');
+    return '<div class="stack"><button class="linkbtn backlink" data-act="closeSub">' + svg(ICON.left, 18) + '<span>All subscriptions</span></button>' +
+      '<div><div class="eyebrow">' + fmt(s.cost) + ' per ' + s.cycle + ' · ' + whenText(i) + '</div><h1>' + esc(s.name) + '</h1></div>' +
+      '<div class="card stack" style="gap:10px"><div class="sec-h"><span><b class="num" style="font-size:22px">' + i.used + '</b> <span class="muted">of ' + s.aim + ' this ' + s.cycle + '</span></span><span class="chipx ' + i.cls + '">' + i.st + '</span></div>' +
+      '<div class="rowact" style="padding:0;border:0"><button class="btn btn-sm" data-act="useSub" data-id="' + s.id + '">+1 use</button><button class="btn2 btn-sm" data-act="unuseSub" data-id="' + s.id + '">Undo last use</button></div></div>' +
+      '<div class="card stack" style="gap:8px"><h2>Uses each ' + s.cycle + '</h2><div role="img" aria-label="Uses in each of the last 6 ' + s.cycle + 's: ' + data.map(function (d) { return d.u; }).join(', ') + '. Your aim is ' + s.aim + '." style="position:relative;display:flex;gap:8px;height:126px"><div aria-hidden="true" style="position:absolute;left:0;right:0;bottom:' + Math.round(s.aim / max * 100) + 'px;border-top:1px dashed var(--muted);pointer-events:none"></div>' + bars + '</div>' +
+      '<div style="display:flex;gap:8px">' + labs + '</div><p class="note">Each bar starts on the date shown. The dashed line is your aim of ' + s.aim + '. Gold bars fell short of it. You averaged ' + (Math.round(sum / 6 * 10) / 10) + ' uses a ' + s.cycle + '.</p></div>' +
+      (recent ? '<div class="card stack" style="gap:4px"><h2>Recent uses</h2>' + recent + '</div>' : '') +
+      (i.due ? '<button class="btn" data-act="paySub" data-id="' + s.id + '">Log renewal of WST ' + fmt(s.cost) + '</button>' : '') + canc + del + '</div>';
+  }
+  function subSheetHTML() {
+    var f = form;
+    function cy(v, l) { return '<button class="chip" data-act="scyc" data-v="' + v + '" aria-pressed="' + (f.cycle === v) + '">' + l + '</button>'; }
+    var accs = db.accounts.map(function (a) {
+      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+    }).join('');
+    return sheetShell('Add a subscription',
+      '<label class="lbl" for="s-name" style="margin-top:8px">What is it called?</label><input id="s-name" class="inp" placeholder="e.g. Netflix, gym" autocomplete="off" value="' + esc(f.name) + '">' +
+      '<label class="lbl" for="s-cost">How much does it cost each time?</label><div class="amt"><span>WST</span><input id="s-cost" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.cost) + '"></div>' +
+      '<div class="lbl">How often does it renew?</div><div class="chips" role="group" aria-label="Renewal cycle">' + cy('week', 'Weekly') + cy('month', 'Monthly') + cy('year', 'Yearly') + '</div>' +
+      '<label class="lbl" for="s-renews">Next renewal date</label><input id="s-renews" class="inp" type="date" value="' + esc(f.renews) + '">' +
+      '<label class="lbl" for="s-aim">How many times a ' + f.cycle + ' would make it worth it?</label><input id="s-aim" class="inp" inputmode="numeric" placeholder="e.g. 8" autocomplete="off" value="' + esc(f.aim) + '">' +
+      '<div class="lbl">Which account pays for it?</div><div class="achips">' + accs + '</div>' +
+      (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
+      '<div class="save"><button class="btn" data-act="saveSub">Save subscription</button></div>');
+  }
+  function cutsRange() {
+    var t = todayStr();
+    if (ui.range === 'custom') return { from: ui.from || daysAgo(30), to: ui.to || t };
+    if (ui.range === '3m') return { from: addMonth(t.slice(0, 7), -2) + '-01', to: t };
+    if (ui.range === 'year') return { from: t.slice(0, 4) + '-01-01', to: t };
+    return { from: t.slice(0, 7) + '-01', to: t };
+  }
+  function longDate(s) { return parseInt(s.slice(8, 10), 10) + ' ' + MON[parseInt(s.slice(5, 7), 10) - 1] + ' ' + s.slice(0, 4); }
+  function cutsHTML() {
+    var r = cutsRange();
+    var pays = sorted().filter(function (e) { return e.type === 'pay' && e.date >= r.from && e.date <= r.to; });
+    var gross = 0, cutsSum = 0, net = 0, by = {};
+    pays.forEach(function (e) {
+      gross += e.gross || e.amount; net += e.amount;
+      (e.cuts || []).forEach(function (c) { cutsSum += c.amount; by[c.name] = (by[c.name] || 0) + c.amount; });
+    });
+    var keys = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; });
+    var max = keys.length ? by[keys[0]] : 1;
+    var bars = keys.map(function (k) {
+      return '<div class="brow"><div class="l"><span>' + esc(k) + '</span><span class="num">' + fmt(by[k]) + '</span></div><div class="bar"><i style="width:' + Math.max(3, Math.round(by[k] / max * 100)) + '%"></i></div></div>';
+    }).join('');
+    var chips = [['month', 'This month'], ['3m', 'Last 3 months'], ['year', 'This year'], ['custom', 'Custom']].map(function (x) {
+      return '<button class="chip" data-act="setRange" data-v="' + x[0] + '" aria-pressed="' + (ui.range === x[0]) + '">' + x[1] + '</button>';
+    }).join('');
+    var custom = ui.range === 'custom'
+      ? '<div class="grid2"><div><label class="note" for="c-from">From</label><input id="c-from" class="inp" type="date" value="' + esc(r.from) + '"></div><div><label class="note" for="c-to">To</label><input id="c-to" class="inp" type="date" value="' + esc(r.to) + '"></div></div>' : '';
+    var list = pays.map(function (e) {
+      return '<div class="row" style="cursor:default"><span class="t"><b>' + dateLabel(e.date) + '</b><span class="muted small">Before cuts ' + fmt(e.gross || e.amount) + ' · cuts ' + fmt(cutsTotal(e)) + '</span></span><span class="a num pos">+' + fmt(e.amount) + '</span></div>';
+    }).join('');
+    return '<div class="stack"><div><button class="linkbtn backlink" data-act="tab" data-v="more" style="min-height:36px">' + svg(ICON.left, 16) + '<span>More</span></button><h1>Pay cuts</h1></div>' +
+      '<div><div class="chips" style="margin-top:0" role="group" aria-label="Date range">' + chips + '</div></div>' + custom +
+      '<p class="eyebrow">' + longDate(r.from) + ' to ' + longDate(r.to) + '</p>' +
+      '<div class="card stack" style="gap:2px"><span class="eyebrow">Taken out of your pay in this range</span><div class="total"><span class="cur">WST</span><span class="big">' + fmt(cutsSum) + '</span></div>' +
+      '<span class="note">From ' + fmt(gross) + ' before cuts. ' + fmt(net) + ' landed in your accounts.</span></div>' +
+      (keys.length ? '<div class="stack" style="gap:12px"><h2>Where it went</h2>' + bars + '</div>' : '') +
+      '<div><h2 style="margin-bottom:2px">Pay days in this range</h2>' + (list || '<p class="empty">No pay days logged in this range. Use Log a pay day to add one.</p>') + '</div></div>';
+  }
+  function moreHTML() {
+    var fix = db.accounts.map(function (a) {
+      return '<div><label class="lbl" for="fix-' + a.id + '" style="margin:10px 0 6px">' + esc(a.name) + ' (now ' + money(bal(a.id)) + ')</label><div class="field-row"><input id="fix-' + a.id + '" class="inp" inputmode="decimal" placeholder="What it really has" value="' + esc(ui.fix[a.id] || '') + '"><button class="btn2 btn-sm" data-act="setBalance" data-id="' + a.id + '">Set</button></div></div>';
+    }).join('');
+    var restoreBlock = ui.confirm === 'restore'
+      ? '<div class="rowact" style="border:0"><span class="small">This replaces everything on this phone with the backup.</span><button class="btn btn-sm btn-danger" data-act="doRestore">Yes, restore</button><button class="btn2 btn-sm" data-act="keep">Cancel</button></div>'
+      : '<button class="btn2" data-act="restore">Restore from backup</button>';
+    var eraseBlock = ui.confirm === 'erase'
+      ? '<div class="rowact" style="border:0"><span class="small">This deletes every entry on this phone.</span><button class="btn btn-sm btn-danger" data-act="doErase">Yes, erase</button><button class="btn2 btn-sm" data-act="keep">Cancel</button></div>'
+      : '<button class="btn2 danger" data-act="askErase">Erase everything and start again</button>';
+    return '<div class="stack"><div><div class="eyebrow">Your data stays on this phone</div><h1>More</h1></div>' +
+      (ui.msg ? '<p class="say" role="status">' + esc(ui.msg) + '</p>' : '') +
+      '<div class="card stack" style="gap:10px"><h2>Pay and entries</h2><button class="btn" data-act="openPay">Log a pay day</button><button class="btn2" data-act="tab" data-v="cuts">See pay cuts</button><button class="btn2" data-act="tab" data-v="history">See every entry</button></div>' +
+      '<div class="card stack" style="gap:10px"><h2>Back up your data</h2><p class="note">If you clear this browser\'s website data or lose the phone, the entries are gone. Copy a backup now and then, and keep it in Notes or a message to yourself.</p>' +
+      '<button class="btn" data-act="copyBackup">Copy backup</button><button class="btn2" data-act="dlBackup">Save backup as a file</button>' +
+      (ui.showBackup ? '<textarea id="backup-text" class="inp" readonly aria-label="Backup text">' + esc(ui.backup) + '</textarea>' : '<button class="linkbtn" data-act="showBackup">Show backup text</button>') + '</div>' +
+      '<div class="card stack" style="gap:10px"><h2>Restore a backup</h2><label class="note" for="imp-text">Paste your backup text here, or choose a backup file.</label>' +
+      '<textarea id="imp-text" class="inp" placeholder="Paste backup text">' + esc(ui.importText) + '</textarea>' +
+      '<input id="imp-file" type="file" accept=".json,application/json,text/plain" class="note" aria-label="Choose a backup file">' + restoreBlock + '</div>' +
+      '<div class="card stack" style="gap:4px"><h2>Fix a balance</h2><p class="note">If an account does not match your real balance, type the real amount. The app adds a balance fix entry for the difference.</p>' + fix + '</div>' +
+      '<div class="card stack" style="gap:10px"><h2>Start again</h2>' + eraseBlock + '</div></div>';
+  }
+  function newForm(type) {
+    var f = { type: type, account: 'cheque', amount: '', reason: '', cat: 'Food', who: '', date: todayStr(), err: '', gross: '', cuts: [], owed: false };
+    if (type === 'pay') {
+      var lp = lastPay();
+      if (lp && lp.cuts && lp.cuts.length) f.cuts = lp.cuts.map(function (c) { return { name: c.name, amount: '', hint: fmt(c.amount) }; });
+      else f.cuts = [{ name: 'Government tax', amount: '', hint: '0.00' }, { name: 'NPF contribution', amount: '', hint: '0.00' }, { name: 'Social club', amount: '', hint: '0.00' }];
+      if (lp) f.account = lp.account;
+    }
+    return f;
+  }
+  function netText(f) {
+    var g = parseAmt(f.gross); if (isNaN(g)) return '—';
+    var c = 0; f.cuts.forEach(function (x) { var a = parseAmt(x.amount); if (a > 0) c += a; });
+    return money(g - c);
+  }
+  function segBar(type) {
+    function seg(v, label) { return '<button data-act="ftype" data-v="' + v + '" aria-pressed="' + (type === v) + '">' + label + '</button>'; }
+    return '<div class="seg" role="group" aria-label="What happened">' + seg('spend', 'Spent') + seg('deposit', 'Deposited') + seg('transfer', 'Transfer') + seg('pay', 'Pay day') + '</div>';
+  }
+  function paySheetHTML() {
+    var f = form, lp = lastPay();
+    var accs = db.accounts.map(function (a) {
+      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+    }).join('');
+    var rows = f.cuts.map(function (c, i) {
+      return '<div class="cutrow"><label class="sr" for="pc-n-' + i + '">Name of cut</label><input id="pc-n-' + i + '" class="inp" placeholder="Name of cut" value="' + esc(c.name) + '">' +
+        '<label class="sr" for="pc-a-' + i + '">Amount</label><input id="pc-a-' + i + '" class="inp cut-amt" inputmode="decimal" placeholder="' + esc(c.hint || '0.00') + '" value="' + esc(c.amount) + '">' +
+        '<button class="icon-btn" data-act="rmCut" data-id="' + i + '" aria-label="Remove this cut">' + svg(ICON.x, 18) + '</button></div>';
+    }).join('');
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="Log a pay day"><div class="wrap">' +
+      '<div class="sheet-h"><h1>Log money</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' +
+      segBar('pay') +
+      '<label class="lbl" for="p-gross">Pay before anything is taken out</label><div class="amt"><span>WST</span><input id="p-gross" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.gross) + '"></div>' +
+      '<div class="lbl">Taken out this time</div>' + (lp ? '<p class="note" style="margin:-4px 0 2px">The grey numbers are what was taken out last pay day.</p>' : '') + rows +
+      '<button class="linkbtn" data-act="addCut" style="margin-top:6px">+ Add another cut</button>' +
+      '<div class="lbl">Paid into</div><div class="achips">' + accs + '</div>' +
+      '<label class="lbl" for="f-date">Pay date</label><input id="f-date" class="inp" type="date" value="' + esc(f.date) + '">' +
+      '<div class="card" style="display:flex;justify-content:space-between;align-items:center;margin-top:18px"><span class="muted">Lands in your account</span><span id="p-net" class="num pos" style="font-size:22px">' + netText(f) + '</span></div>' +
+      (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
+      '<div class="save"><button class="btn" data-act="savePay">Save pay day</button></div></div></div>';
+  }
+  function tabsHTML() {
+    function t(v, label, icon) { return '<button class="tab" data-act="tab" data-v="' + v + '"' + ((view === v || (v === 'more' && view === 'cuts') || (v === 'home' && view === 'history')) ? ' aria-current="page"' : '') + '>' + svg(icon) + '<span>' + label + '</span></button>'; }
+    return '<nav class="tabs" aria-label="Main"><div class="tabs-in">' + t('home', 'Home', ICON.home) + t('reports', 'Reports', ICON.bars) + t('subs', 'Subs', ICON.repeat) + t('owed', 'Owed', ICON.people) + t('credit', 'Credit', ICON.phone) +
+      t('more', 'More', '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>') + '</div></nav>';
+  }
+  function fabHTML() {
+    var m = { home: ['openSheet', 'Log money'], owed: ['openDebtForm', 'Add a debt'], subs: ['openSubForm', 'Add a subscription'], credit: ['openTopup', 'Log a top-up'] }[view];
+    return '<div class="fabwrap"><button class="btn fab" data-act="' + m[0] + '">' + svg(ICON.plus, 18) + '<span>' + m[1] + '</span></button></div>';
+  }
+  function sheetHTML() {
+    if (form.type === 'pay') return paySheetHTML();
+    if (form.type === 'debt') return debtSheetHTML();
+    if (form.type === 'sub') return subSheetHTML();
+    if (form.type === 'repay') return repaySheetHTML();
+    var f = form, isSp = f.type === 'spend', isDe = f.type === 'deposit', isTr = f.type === 'transfer';
+    var other = f.account === 'cheque' ? 'savings' : 'cheque';
+    function seg(v, label) { return '<button data-act="ftype" data-v="' + v + '" data-v2="' + v + '" aria-pressed="' + (f.type === v) + '">' + label + '</button>'; }
+    var accs = db.accounts.map(function (a) {
+      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+    }).join('');
+    var cats = CATS.map(function (c) { return '<button class="chip" data-act="fcat" data-v="' + c + '" aria-pressed="' + (f.cat === c) + '">' + c + '</button>'; }).join('');
+    var label = isSp ? 'Which account did it come from?' : isDe ? 'Which account did it go into?' : 'Move money out of';
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="Log money"><div class="wrap">' +
+      '<div class="sheet-h"><h1>Log money</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' +
+      segBar(f.type) +
+      '<label class="lbl" for="f-amount">How much?</label><div class="amt"><span>WST</span><input id="f-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.amount) + '"></div>' +
+      '<div class="lbl">' + label + '</div><div class="achips">' + accs + '</div>' +
+      (isTr ? '<p class="into muted">Moves into <strong style="color:var(--fg)">' + esc(accName(other)) + '</strong></p>' : '') +
+      (isSp ? '<label class="lbl" for="f-reason">Why did you take it out?</label><input id="f-reason" class="inp" placeholder="e.g. groceries, fuel, lunch" value="' + esc(f.reason) + '"><div class="chips" role="group" aria-label="Reason">' + cats + '</div>' : '') +
+      (isSp && f.cat === 'Credit' ? '<label class="lbl" for="f-who">Who was the credit for?</label><input id="f-who" class="inp" placeholder="Leave empty if it was for you" value="' + esc(f.who) + '"><label class="check"><input id="f-owed" type="checkbox"' + (f.owed ? ' checked' : '') + '><span>Add to Owed so they can pay me back<br><span class="muted small">Leave this off if it is a gift.</span></span></label>' : '') +
+      (isDe ? '<label class="lbl" for="f-reason">Where did it come from?</label><input id="f-reason" class="inp" placeholder="e.g. pay, gift, paid back by someone" value="' + esc(f.reason) + '">' : '') +
+      '<label class="lbl" for="f-date">Date</label><input id="f-date" class="inp" type="date" value="' + esc(f.date) + '">' +
+      (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
+      '<div class="save"><button class="btn" data-act="saveEntry">Save entry</button></div></div></div>';
+  }
+
+  function render() {
+    var root = document.getElementById('app');
+    var sh = document.querySelector('.sheet'), st = sh ? sh.scrollTop : 0;
+    if (!db) { root.innerHTML = setupHTML(); return; }
+    var body = view === 'home' ? homeHTML() : view === 'history' ? historyHTML() : view === 'reports' ? reportsHTML() : view === 'cuts' ? cutsHTML() : view === 'owed' ? owedHTML() : view === 'credit' ? creditHTML() : view === 'subs' ? subsHTML() : moreHTML();
+    var showFab = !form && (view === 'home' || view === 'owed' || view === 'credit' || (view === 'subs' && !openSub));
+    root.innerHTML = bannerHTML() + (view === 'home' ? renewalCheck() : '') + body + tabsHTML() + (showFab ? fabHTML() : '') + (form ? sheetHTML() : '') + (toast ? '<div class="toast" role="status">' + esc(toast) + '</div>' : '');
+    var ns = document.querySelector('.sheet'); if (ns && st) ns.scrollTop = st;
+  }
+  function showToast(t) {
+    toast = t; render();
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast = ''; render(); }, 2000);
+  }
+
+  /* ---------- data actions ---------- */
+  function newDb(ch, sv) {
+    return { v: 1, demo: false, accounts: [{ id: 'cheque', name: 'Cheque', opening: ch }, { id: 'savings', name: 'Savings', opening: sv }], entries: [], debts: [], subs: [] };
+  }
+  function makeDemo() {
+    var d = newDb(800, 3200); d.demo = true;
+    var n = 0;
+    function add(type, days, amt, acc, extra) {
+      var e = { id: uid() + n, t: 1000 + n, type: type, amount: amt, account: acc, date: daysAgo(days) };
+      for (var k in extra) e[k] = extra[k];
+      n++; d.entries.push(e);
+    }
+    add('spend', 0, 18.5, 'cheque', { cat: 'Food', reason: 'Lunch' });
+    add('spend', 1, 60, 'cheque', { cat: 'Transport', reason: 'Fuel' });
+    add('spend', 2, 20, 'cheque', { cat: 'Credit', reason: 'Phone top-up', who: '' });
+    add('spend', 3, 142.3, 'cheque', { cat: 'Food', reason: 'Groceries' });
+    add('spend', 5, 10, 'cheque', { cat: 'Credit', reason: 'Top-up', who: 'Mele' });
+    add('spend', 6, 95, 'cheque', { cat: 'Bills', reason: 'Power bill' });
+    add('pay', 7, 1750, 'cheque', { reason: 'Fortnight pay', gross: 2139.1, cuts: [{ name: 'Government tax', amount: 214 }, { name: 'NPF contribution', amount: 140 }, { name: 'Social club', amount: 35.1 }] });
+    add('transfer', 7, 200, 'cheque', { to: 'savings' });
+    add('spend', 9, 45.1, 'cheque', { cat: 'Other', reason: 'Haircut' });
+    add('spend', 33, 120, 'cheque', { cat: 'Food', reason: 'Groceries' });
+    add('spend', 36, 60, 'cheque', { cat: 'Transport', reason: 'Fuel' });
+    add('pay', 38, 1750, 'cheque', { reason: 'Fortnight pay', gross: 2139.1, cuts: [{ name: 'Government tax', amount: 214 }, { name: 'NPF contribution', amount: 140 }, { name: 'Social club', amount: 35.1 }] });
+    add('spend', 40, 90, 'cheque', { cat: 'Bills', reason: 'Power bill' });
+    d.debts = [
+      { id: 'dm1', name: 'Malia', amount: 200, date: daysAgo(21), due: daysAgo(5), note: '', source: 'manual', paid: [] },
+      { id: 'dm2', name: 'Sione', amount: 150, date: daysAgo(8), due: '', note: 'Fuel money', source: 'manual', paid: [{ id: 'dp1', date: daysAgo(3), amount: 50 }] },
+      { id: 'dm3', name: 'Tui', amount: 60, date: daysAgo(2), due: '', note: '', source: 'manual', paid: [] }
+    ];
+    function usesAt(list) { return list.map(function (n) { return daysAgo(n); }); }
+    d.subs = [
+      { id: 'sb1', name: 'Netflix', cost: 25, cycle: 'month', renews: daysAgo(-2), aim: 8, account: 'cheque', since: daysAgo(120), checked: '', cancelled: '', uses: usesAt([12, 33, 36, 40, 44, 47, 52, 58, 63, 70, 74, 79, 85]) },
+      { id: 'sb2', name: 'Spotify', cost: 18, cycle: 'month', renews: daysAgo(-9), aim: 20, account: 'cheque', since: daysAgo(120), checked: '', cancelled: '', uses: usesAt([0, 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 22, 25, 28, 30, 35, 40, 41, 45, 50]) },
+      { id: 'sb3', name: 'Gym', cost: 60, cycle: 'month', renews: daysAgo(-8), aim: 8, account: 'cheque', since: daysAgo(120), checked: '', cancelled: '', uses: usesAt([15, 34, 38, 42, 60, 66, 71]) }
+    ];
+    return d;
+  }
+  function validImport(txt) {
+    var o; try { o = JSON.parse(txt); } catch (e) { return null; }
+    if (!o || !Array.isArray(o.accounts) || !Array.isArray(o.entries)) return null;
+    var accs = [];
+    for (var i = 0; i < o.accounts.length; i++) {
+      var a = o.accounts[i];
+      if (!a || typeof a.id !== 'string' || typeof a.name !== 'string' || typeof a.opening !== 'number') return null;
+      accs.push({ id: a.id, name: a.name, opening: a.opening });
+    }
+    if (accs.length < 2) return null;
+    var ids = accs.map(function (a) { return a.id; }), ents = [];
+    for (var j = 0; j < o.entries.length; j++) {
+      var e = o.entries[j];
+      if (!e || ['spend', 'deposit', 'transfer', 'adjust', 'pay', 'lend', 'repay'].indexOf(e.type) < 0 || typeof e.amount !== 'number' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date) || ids.indexOf(e.account) < 0) return null;
+      if (e.type === 'transfer' && ids.indexOf(e.to) < 0) return null;
+      var c = { id: String(e.id || uid() + j), t: typeof e.t === 'number' ? e.t : j, type: e.type, amount: e.amount, account: e.account, date: e.date };
+      if (e.to) c.to = e.to; if (e.cat) c.cat = String(e.cat).slice(0, 40); if (e.reason) c.reason = String(e.reason).slice(0, 200); if (e.who) c.who = String(e.who).slice(0, 80);
+      if (e.debtId) c.debtId = String(e.debtId);
+      if (typeof e.gross === 'number') c.gross = e.gross;
+      if (Array.isArray(e.cuts)) c.cuts = e.cuts.filter(function (x) { return x && typeof x.amount === 'number'; }).map(function (x) { return { name: String(x.name || 'Cut').slice(0, 60), amount: x.amount }; });
+      ents.push(c);
+    }
+    var dateOk = /^\d{4}-\d{2}-\d{2}$/, debts = [];
+    (Array.isArray(o.debts) ? o.debts : []).forEach(function (d) {
+      if (!d || typeof d.name !== 'string' || typeof d.amount !== 'number' || !dateOk.test(d.date || '')) return;
+      var cd = { id: String(d.id || uid()), name: d.name.slice(0, 80), amount: d.amount, date: d.date, due: dateOk.test(d.due || '') ? d.due : '', note: String(d.note || '').slice(0, 200), source: d.source === 'credit' ? 'credit' : 'manual', paid: [] };
+      if (d.entryId) cd.entryId = String(d.entryId);
+      (Array.isArray(d.paid) ? d.paid : []).forEach(function (p) {
+        if (p && typeof p.amount === 'number' && dateOk.test(p.date || '')) { var cp = { id: String(p.id || uid()), date: p.date, amount: p.amount }; if (p.entryId) cp.entryId = String(p.entryId); cd.paid.push(cp); }
+      });
+      debts.push(cd);
+    });
+    var subs = [];
+    (Array.isArray(o.subs) ? o.subs : []).forEach(function (s) {
+      if (!s || typeof s.name !== 'string' || typeof s.cost !== 'number' || ['week', 'month', 'year'].indexOf(s.cycle) < 0 || !dateOk.test(s.renews || '')) return;
+      subs.push({
+        id: String(s.id || uid()), name: s.name.slice(0, 80), cost: s.cost, cycle: s.cycle, renews: s.renews,
+        aim: typeof s.aim === 'number' && s.aim > 0 ? s.aim : 1,
+        account: ids.indexOf(s.account) >= 0 ? s.account : accs[0].id,
+        since: dateOk.test(s.since || '') ? s.since : s.renews,
+        checked: dateOk.test(s.checked || '') ? s.checked : '',
+        cancelled: dateOk.test(s.cancelled || '') ? s.cancelled : '',
+        uses: (Array.isArray(s.uses) ? s.uses : []).filter(function (u) { return typeof u === 'string' && dateOk.test(u); }).slice(0, 5000)
+      });
+    });
+    return { v: 1, demo: false, accounts: accs, entries: ents, debts: debts, subs: subs };
+  }
+  function exportText() {
+    return JSON.stringify({ app: 'money-tracker', v: 1, exportedAt: new Date().toISOString(), accounts: db.accounts, entries: db.entries, debts: db.debts, subs: db.subs }, null, 1);
+  }
+
+  function handle(a, id, v) {
+    switch (a) {
+      case 'tab': view = v; openRow = null; openSub = null; ui.confirm = null; ui.msg = ''; render(); window.scrollTo(0, 0); return;
+      case 'repMode': ui.repMode = v; render(); window.scrollTo(0, 0); return;
+      case 'insRange': ui.insRange = v; render(); return;
+      case 'openSub': openSub = id; ui.confirm = null; render(); window.scrollTo(0, 0); return;
+      case 'closeSub': openSub = null; ui.confirm = null; render(); window.scrollTo(0, 0); return;
+      case 'toggleGone': showGone = !showGone; render(); return;
+      case 'openSubForm': form = { type: 'sub', name: '', cost: '', cycle: 'month', renews: addCycle(todayStr(), 'month', 1), aim: '', account: 'cheque', err: '' }; render(); var sn = document.getElementById('s-name'); if (sn) sn.focus(); return;
+      case 'scyc': form.cycle = v; form.renews = addCycle(todayStr(), v, 1); render(); return;
+      case 'saveSub': {
+        var sname = form.name.trim(), scost = parseAmt(form.cost), saim = parseInt(form.aim, 10);
+        if (!sname) { form.err = 'Type what the subscription is called.'; render(); return; }
+        if (!(scost > 0)) { form.err = 'Enter the cost above zero.'; render(); return; }
+        if (!form.renews) { form.err = 'Pick the next renewal date.'; render(); return; }
+        if (!(saim >= 1)) { form.err = 'Enter how many uses a ' + form.cycle + ' would make it worth it, for example 8.'; render(); return; }
+        db.subs.push({ id: uid(), name: sname, cost: scost, cycle: form.cycle, renews: form.renews, aim: saim, account: form.account, since: todayStr(), checked: '', cancelled: '', uses: [] });
+        save(); form = null; showToast('Subscription saved'); return;
+      }
+      case 'useSub': { var us = db.subs.filter(function (x) { return x.id === id; })[0]; if (us) { us.uses.push(todayStr()); save(); showToast('Use counted'); } return; }
+      case 'unuseSub': { var un = db.subs.filter(function (x) { return x.id === id; })[0]; if (un && un.uses.length) { var lastU = un.uses.slice().sort().pop(); un.uses.splice(un.uses.lastIndexOf(lastU), 1); save(); showToast('Last use removed'); } return; }
+      case 'paySub': {
+        var ps = db.subs.filter(function (x) { return x.id === id; })[0];
+        if (ps) {
+          db.entries.push({ id: uid(), t: Date.now(), type: 'spend', amount: ps.cost, account: ps.account, date: todayStr(), cat: 'Subscriptions', reason: ps.name });
+          ps.renews = addCycle(ps.renews, ps.cycle, 1); save(); showToast('Renewal logged');
+        }
+        return;
+      }
+      case 'keepSub': { var ks = db.subs.filter(function (x) { return x.id === id; })[0]; if (ks) { ks.checked = ks.renews; ui.confirm = null; save(); showToast('Kept'); } return; }
+      case 'askCancelSub': ui.confirm = 'scancel:' + id; render(); return;
+      case 'doCancelSub': { var cs = db.subs.filter(function (x) { return x.id === id; })[0]; if (cs) { cs.cancelled = todayStr(); ui.confirm = null; save(); showToast('Marked as cancelled'); } return; }
+      case 'restoreSub': { var rs = db.subs.filter(function (x) { return x.id === id; })[0]; if (rs) { rs.cancelled = ''; if (dayDiff(todayStr(), rs.renews) < 0) rs.renews = addCycle(todayStr(), rs.cycle, 1); rs.since = todayStr(); save(); showToast('Brought back'); } return; }
+      case 'askSubDel': ui.confirm = 'sdel:' + id; render(); return;
+      case 'doSubDel': db.subs = db.subs.filter(function (x) { return x.id !== id; }); openSub = null; ui.confirm = null; save(); showToast('Subscription deleted'); return;
+      case 'goReports': view = 'reports'; render(); window.scrollTo(0, 0); return;
+      case 'openSheet':
+        form = newForm('spend');
+        render(); var i = document.getElementById('f-amount'); if (i) i.focus(); return;
+      case 'openPay': form = newForm('pay'); render(); var pg = document.getElementById('p-gross'); if (pg) pg.focus(); return;
+      case 'setRange': ui.range = v; if (v === 'custom') { if (!ui.from) ui.from = daysAgo(30); if (!ui.to) ui.to = todayStr(); } render(); return;
+      case 'addCut': form.cuts.push({ name: '', amount: '', hint: '0.00' }); render(); var nn = document.getElementById('pc-n-' + (form.cuts.length - 1)); if (nn) nn.focus(); return;
+      case 'rmCut': form.cuts.splice(parseInt(id, 10), 1); render(); return;
+      case 'openTopup': form = newForm('spend'); form.cat = 'Credit'; render(); var ta = document.getElementById('f-amount'); if (ta) ta.focus(); return;
+      case 'credToOwed': {
+        var ce = db.entries.filter(function (x) { return x.id === id; })[0];
+        if (ce && ce.who && !ce.debtId) {
+          var cd = { id: uid(), name: ce.who, amount: ce.amount, date: ce.date, due: '', note: 'Phone credit', source: 'credit', entryId: ce.id, paid: [] };
+          db.debts.push(cd); ce.debtId = cd.id; save(); showToast('Added to Owed');
+        }
+        return;
+      }
+      case 'toggleDebt': openDebt = openDebt === id ? null : id; ui.confirm = null; render(); return;
+      case 'toggleSettled': showSettled = !showSettled; render(); return;
+      case 'askDebtDel': ui.confirm = 'ddel:' + id; render(); return;
+      case 'doDebtDel': db.debts = db.debts.filter(function (x) { return x.id !== id; }); openDebt = null; ui.confirm = null; save(); showToast('Debt deleted'); return;
+      case 'openDebtForm': form = { type: 'debt', name: '', amount: '', date: todayStr(), due: '', note: '', from: 'cash', err: '' }; render(); var dn = document.getElementById('d-name'); if (dn) dn.focus(); return;
+      case 'openRepay': { var rd = db.debts.filter(function (x) { return x.id === id; })[0]; if (rd) { form = { type: 'repay', debtId: id, amount: String(debtLeft(rd)), date: todayStr(), into: 'cash', err: '' }; render(); } return; }
+      case 'fsrc': if (form.type === 'debt') form.from = v; else form.into = v; render(); return;
+      case 'saveDebt': {
+        var dname = form.name.trim(), damt = parseAmt(form.amount);
+        if (!dname) { form.err = 'Type who owes you.'; render(); return; }
+        if (!(damt > 0)) { form.err = 'Enter an amount above zero.'; render(); return; }
+        if (!form.date) { form.err = 'Pick the date they took it.'; render(); return; }
+        var nd2 = { id: uid(), name: dname, amount: damt, date: form.date, due: form.due || '', note: form.note.trim(), source: 'manual', paid: [] };
+        if (form.from !== 'cash') {
+          var le = { id: uid(), t: Date.now(), type: 'lend', amount: damt, account: form.from, date: form.date, who: dname, reason: form.note.trim(), debtId: nd2.id };
+          db.entries.push(le); nd2.entryId = le.id;
+        }
+        db.debts.push(nd2); save(); form = null; showToast('Debt saved'); return;
+      }
+      case 'saveRepay': {
+        var rdb = db.debts.filter(function (x) { return x.id === form.debtId; })[0];
+        var ramt = parseAmt(form.amount);
+        if (!rdb) { form = null; render(); return; }
+        if (!(ramt > 0)) { form.err = 'Enter an amount above zero.'; render(); return; }
+        if (ramt > debtLeft(rdb) + 0.004) { form.err = 'That is more than they owe (' + fmt(debtLeft(rdb)) + ' left).'; render(); return; }
+        var rp = { id: uid(), date: form.date, amount: ramt };
+        if (form.into !== 'cash') {
+          var re = { id: uid(), t: Date.now(), type: 'repay', amount: ramt, account: form.into, date: form.date, who: rdb.name, debtId: rdb.id };
+          db.entries.push(re); rp.entryId = re.id;
+        }
+        rdb.paid.push(rp); save(); form = null; showToast('Payment saved'); return;
+      }
+      case 'savePay': {
+        var g = parseAmt(form.gross);
+        if (!(g > 0)) { form.err = 'Enter your pay before cuts.'; render(); return; }
+        var cuts = [], bad = false, tot = 0;
+        form.cuts.forEach(function (ct) {
+          if (String(ct.amount).trim() === '') return;
+          var ca = parseAmt(ct.amount);
+          if (!(ca > 0)) { bad = true; return; }
+          cuts.push({ name: ct.name.trim() || 'Other cut', amount: ca }); tot += ca;
+        });
+        if (bad) { form.err = 'Each cut needs an amount above zero, or leave it empty.'; render(); return; }
+        var netv = Math.round((g - tot) * 100) / 100;
+        if (!(netv > 0)) { form.err = 'The cuts add up to more than your pay.'; render(); return; }
+        if (!form.date) { form.err = 'Pick a date.'; render(); return; }
+        db.entries.push({ id: uid(), t: Date.now(), type: 'pay', amount: netv, gross: g, cuts: cuts, account: form.account, date: form.date, reason: 'Pay' });
+        save(); form = null; showToast('Pay day saved'); return;
+      }
+      case 'closeSheet': form = null; render(); return;
+      case 'ftype': { var keepAcc = form.account, keepDate = form.date; form = newForm(v); form.account = keepAcc; form.date = keepDate; render(); return; }
+      case 'facc': form.account = v; render(); return;
+      case 'fcat': form.cat = v; render(); return;
+      case 'saveEntry': {
+        var amt = parseAmt(form.amount);
+        if (!(amt > 0)) { form.err = 'Enter an amount above zero.'; render(); return; }
+        if (!form.date) { form.err = 'Pick a date.'; render(); return; }
+        if (form.type === 'spend' && form.cat === 'Credit' && form.owed && !form.who.trim()) { form.err = 'Type who the credit was for to add it to Owed.'; render(); return; }
+        var e = { id: uid(), t: Date.now(), type: form.type, amount: amt, account: form.account, date: form.date };
+        if (form.type === 'transfer') e.to = form.account === 'cheque' ? 'savings' : 'cheque';
+        if (form.type === 'spend') { e.cat = form.cat; e.reason = form.reason.trim(); if (form.cat === 'Credit') e.who = form.who.trim(); }
+        if (form.type === 'deposit') e.reason = form.reason.trim();
+        if (form.type === 'spend' && form.cat === 'Credit' && form.owed && form.who.trim()) {
+          var od = { id: uid(), name: form.who.trim(), amount: amt, date: form.date, due: '', note: 'Phone credit', source: 'credit', entryId: e.id, paid: [] };
+          db.debts.push(od); e.debtId = od.id;
+        }
+        db.entries.push(e); save(); form = null; showToast('Saved'); return;
+      }
+      case 'toggleRow': openRow = openRow === id ? null : id; ui.confirm = null; render(); return;
+      case 'askDelete': ui.confirm = 'del:' + id; render(); return;
+      case 'keep': ui.confirm = null; render(); return;
+      case 'doDelete': db.entries = db.entries.filter(function (x) { return x.id !== id; });
+        db.debts = db.debts.filter(function (d) { return !(d.source === 'credit' && d.entryId === id); });
+        db.debts.forEach(function (d) { d.paid = (d.paid || []).filter(function (p) { return p.entryId !== id; }); if (d.entryId === id) d.entryId = null; });
+        openRow = null; ui.confirm = null; save(); showToast('Deleted'); return;
+      case 'prevMonth': repMonth = addMonth(repMonth, -1); render(); return;
+      case 'nextMonth': if (repMonth < todayStr().slice(0, 7)) { repMonth = addMonth(repMonth, 1); render(); } return;
+      case 'gotoMonth': repMonth = v; render(); window.scrollTo(0, 0); return;
+      case 'startSetup': {
+        var c = ui.setup.cheque.trim() === '' ? 0 : parseAmt(ui.setup.cheque), s = ui.setup.savings.trim() === '' ? 0 : parseAmt(ui.setup.savings);
+        if (isNaN(c) || isNaN(s)) { ui.msg = 'Enter the balances as numbers, for example 1350.50.'; render(); return; }
+        db = newDb(c, s); ui.msg = ''; save(); render(); return;
+      }
+      case 'loadDemo': db = makeDemo(); ui.msg = ''; save(); render(); return;
+      case 'clearDemo': db = null; save(); ui.setup = { cheque: '', savings: '' }; render(); return;
+      case 'copyBackup': {
+        ui.backup = exportText();
+        var done = function (m, show) { ui.msg = m; ui.showBackup = show; render(); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(ui.backup).then(function () { done('Backup copied. Paste it into Notes or a message to yourself.', false); }, function () { done('Could not copy automatically. Select the text below and copy it.', true); });
+        } else done('Could not copy automatically. Select the text below and copy it.', true);
+        return;
+      }
+      case 'dlBackup': {
+        try {
+          var bl = new Blob([exportText()], { type: 'application/json' }), ur = URL.createObjectURL(bl), an = document.createElement('a');
+          an.href = ur; an.download = 'money-tracker-backup-' + todayStr() + '.json'; document.body.appendChild(an); an.click(); document.body.removeChild(an);
+          setTimeout(function () { URL.revokeObjectURL(ur); }, 4000);
+          ui.msg = 'Backup file created. Save it to Files or iCloud Drive.'; render();
+        } catch (er) { ui.msg = 'Could not make a file. Use Copy backup instead.'; render(); }
+        return;
+      }
+      case 'showBackup': ui.backup = exportText(); ui.showBackup = true; render(); return;
+      case 'restore':
+        if (!validImport(ui.importText)) { ui.msg = 'That does not look like a Money Tracker backup. Paste the whole text and try again.'; render(); return; }
+        ui.confirm = 'restore'; ui.msg = ''; render(); return;
+      case 'doRestore': {
+        var nd = validImport(ui.importText);
+        if (nd) { db = nd; ui.importText = ''; ui.confirm = null; save(); ui.msg = 'Backup restored.'; render(); }
+        return;
+      }
+      case 'setBalance': {
+        var val = parseAmt(ui.fix[id] || '');
+        if (isNaN(val)) { ui.msg = 'Type the real balance as a number first.'; render(); return; }
+        var diff = Math.round((val - bal(id)) * 100) / 100;
+        if (Math.abs(diff) < 0.005) { ui.msg = accName(id) + ' already matches.'; render(); return; }
+        db.entries.push({ id: uid(), t: Date.now(), type: 'adjust', amount: diff, account: id, date: todayStr() });
+        ui.fix[id] = ''; ui.msg = ''; save(); showToast('Balance fixed'); return;
+      }
+      case 'askErase': ui.confirm = 'erase'; render(); return;
+      case 'doErase': db = null; ui.confirm = null; ui.setup = { cheque: '', savings: '' }; view = 'home'; save(); render(); return;
+    }
+  }
+
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!t) return;
+    handle(t.getAttribute('data-act'), t.getAttribute('data-id'), t.getAttribute('data-v'));
+  });
+  document.addEventListener('input', function (ev) {
+    var el = ev.target, id = el.id;
+    if (form) {
+      if (id === 'f-amount') form.amount = el.value;
+      else if (id === 'f-reason') form.reason = el.value;
+      else if (id === 'f-who') form.who = el.value;
+      else if (id === 'f-date') form.date = el.value;
+      else if (id === 's-name') form.name = el.value;
+      else if (id === 's-cost') form.cost = el.value;
+      else if (id === 's-renews') form.renews = el.value;
+      else if (id === 's-aim') form.aim = el.value;
+      else if (id === 'd-name') form.name = el.value;
+      else if (id === 'd-amount' || id === 'r-amount') form.amount = el.value;
+      else if (id === 'd-date' || id === 'r-date') form.date = el.value;
+      else if (id === 'd-due') form.due = el.value;
+      else if (id === 'd-note') form.note = el.value;
+      else if (id === 'p-gross') form.gross = el.value;
+      else if (id.indexOf('pc-n-') === 0 && form.cuts) form.cuts[parseInt(id.slice(5), 10)].name = el.value;
+      else if (id.indexOf('pc-a-') === 0 && form.cuts) form.cuts[parseInt(id.slice(5), 10)].amount = el.value;
+      if (form.type === 'pay') { var pn = document.getElementById('p-net'); if (pn) pn.textContent = netText(form); }
+    }
+    if (id === 'set-cheque') ui.setup.cheque = el.value;
+    else if (id === 'set-savings') ui.setup.savings = el.value;
+    else if (id === 'imp-text') ui.importText = el.value;
+    else if (id && id.indexOf('fix-') === 0) ui.fix[id.slice(4)] = el.value;
+  });
+  document.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (el.id === 'f-owed' && form) { form.owed = el.checked; return; }
+    if (el.id === 'c-from' || el.id === 'c-to') { ui[el.id === 'c-from' ? 'from' : 'to'] = el.value; render(); return; }
+    if (el.id === 'imp-file' && el.files && el.files[0]) {
+      var r = new FileReader();
+      r.onload = function () { ui.importText = String(r.result || ''); ui.msg = 'Backup file loaded. Tap Restore from backup.'; render(); };
+      r.readAsText(el.files[0]);
+    }
+  });
+
+  db = load();
+  render();
+})();
+</script>
+
+<script>
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
+</script>
+</body>
+</html>
