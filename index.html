@@ -144,6 +144,10 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
 .cutrow .inp{min-width:0;flex:1}
 .cutrow .cut-amt{flex:none;width:112px;text-align:right}
 .backlink{display:inline-flex;align-items:center;gap:4px}
+.gi{display:grid;grid-template-columns:minmax(0,1fr) 92px 44px;gap:8px;align-items:center}
+.gi .inp{margin:0;min-width:0}
+.gbar{height:8px;border-radius:4px;background:var(--track);overflow:hidden;margin:6px 0 12px}
+.gbar i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .chipx{align-self:flex-start;font-size:11px;font-weight:600;padding:3px 8px;border-radius:10px}
 .chipx.over{background:var(--bad-bg);color:var(--bad-fg)}
 .chipx.part{background:var(--note-bg);color:var(--note-fg)}
@@ -176,7 +180,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
 (function () {
   'use strict';
   var KEY = 'moneytracker.v1';
-  var CATS = ['Food', 'Transport', 'Bills', 'Subscriptions', 'Credit', 'Other'];
+  var CATS = ['Food', 'Groceries', 'Transport', 'Bills', 'Subscriptions', 'Credit', 'Other'];
   var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var MONFULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -195,7 +199,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
 
   var db = null, view = 'home', form = null, openRow = null, openDebt = null, showSettled = false, openSub = null, showGone = false, toast = '', toastTimer = null, storageOk = true;
   var repMonth = todayStr().slice(0, 7);
-  var ui = { repMode: 'month', insRange: '6', range: 'month', from: '', to: '', confirm: null, msg: '', backup: '', showBackup: false, importText: '', fix: {}, setup: { cheque: '', savings: '' } };
+  var ui = { grRange: '1', grSort: 'total', grAll: false, grOpen: null, repMode: 'month', insRange: '6', range: 'month', from: '', to: '', confirm: null, msg: '', backup: '', showBackup: false, importText: '', fix: {}, setup: { cheque: '', savings: '' } };
 
   /* ---------- helpers ---------- */
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -273,7 +277,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   }
   function entryMeta(e) {
     var d = dateLabel(e.date);
-    if (e.type === 'spend') return (e.cat === 'Credit' && e.who ? 'Credit for ' + e.who : (e.cat || 'Other')) + ' · ' + accName(e.account) + ' · ' + d;
+    if (e.type === 'spend') return (e.cat === 'Credit' && e.who ? 'Credit for ' + e.who : (e.cat || 'Other')) + ' · ' + accName(e.account) + ' · ' + d + (e.fx ? ' · paid ' + e.fx.cur + ' ' + fmt(e.fx.amt) : '') + (e.items && e.items.length ? ' · ' + e.items.length + ' item' + (e.items.length === 1 ? '' : 's') : '');
     if (e.type === 'transfer') return 'Transfer · ' + d;
     if (e.type === 'pay') return 'Pay · ' + accName(e.account) + ' · ' + d;
     if (e.type === 'lend') return 'Lent · ' + accName(e.account) + ' · ' + d;
@@ -297,6 +301,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
         out += '<div class="rowact" style="display:block"><div class="small muted">Before cuts ' + fmt(e.gross || e.amount) + '</div>' +
           (e.cuts || []).map(function (c) { return '<div class="small">' + esc(c.name) + ' −' + fmt(c.amount) + '</div>'; }).join('') + '</div>';
       }
+      if (e.items && e.items.length) out += '<div class="rowact" style="display:block">' + itemLines(e) + '</div>';
+      if (e.fx) out += '<div class="rowact" style="display:block"><div class="small muted">Price was ' + esc(e.fx.cur) + ' ' + fmt(e.fx.amt) + '. Converted at 1 ' + esc(e.fx.cur) + ' = ' + e.fx.rate.toFixed(4) + ' WST on ' + dateLabel(e.date) + '.</div></div>';
       if (ui.confirm === 'del:' + e.id) {
         out += '<div class="rowact"><span class="small">Delete this entry? Balances change back.</span><button class="btn btn-sm btn-danger" data-act="doDelete" data-id="' + e.id + '">Yes, delete</button><button class="btn2 btn-sm" data-act="keep">Keep it</button></div>';
       } else {
@@ -398,7 +404,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       (top ? '<div class="card stack" style="gap:4px"><h2>Your biggest single reasons</h2>' + top + '</div>' : '');
   }
   function reportsHTML() {
-    var repTabs = '<div class="chips" style="margin-top:0" role="group" aria-label="Report type"><button class="chip" data-act="repMode" data-v="month" aria-pressed="' + (ui.repMode !== 'insights') + '">Monthly</button><button class="chip" data-act="repMode" data-v="insights" aria-pressed="' + (ui.repMode === 'insights') + '">Insights</button></div>';
+    var repTabs = '<div class="chips" style="margin-top:0" role="group" aria-label="Report type"><button class="chip" data-act="repMode" data-v="month" aria-pressed="' + (ui.repMode === 'month') + '">Monthly</button><button class="chip" data-act="repMode" data-v="insights" aria-pressed="' + (ui.repMode === 'insights') + '">Insights</button><button class="chip" data-act="repMode" data-v="groceries" aria-pressed="' + (ui.repMode === 'groceries') + '">Groceries</button></div>';
+    if (ui.repMode === 'groceries') return '<div class="stack"><div><div class="eyebrow">What your shopping costs</div><h1>Groceries</h1></div>' + repTabs + groceriesHTML() + '</div>';
     if (ui.repMode === 'insights') return '<div class="stack"><div><div class="eyebrow">Where your money goes</div><h1>Insights</h1></div>' + repTabs + insightsHTML() + '</div>';
     var cur = todayStr().slice(0, 7), s = stats(repMonth), left = s.ins - s.outs;
     var keys = Object.keys(s.cats).sort(function (a, b) { return s.cats[b] - s.cats[a]; });
@@ -508,6 +515,187 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<div class="sec-h small"><span><b class="num">' + fmt(mine) + '</b> <span class="muted">for you</span></span><span><b class="num">' + fmt(others) + '</b> <span class="muted">for others</span></span></div></div>' +
       '<div><h2 style="margin-bottom:2px">Top-ups</h2>' + (out || '<p class="empty">No phone credit logged yet. Tap Log a top-up to add one.</p>') + '</div>' +
       '<p class="note">Credit for someone else counts as a gift unless you add it to Owed.</p></div>';
+  }
+  /* ---------- groceries ---------- */
+  function gTotal(f) { var t = 0; (f.items || []).forEach(function (it) { var p = parseAmt(it.p); if (p > 0) t += p; }); return Math.round(t * 100) / 100; }
+  function itemsBlock(f) {
+    var names = {};
+    db.entries.forEach(function (e) { (e.items || []).forEach(function (it) { names[it.n] = 1; }); });
+    var dl = '<datalist id="g-names">' + Object.keys(names).sort().slice(0, 300).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
+    var rows = f.items.map(function (it, i) {
+      return '<div class="gi"><input id="g-n-' + i + '" class="inp" list="g-names" placeholder="Item" aria-label="Item ' + (i + 1) + ' name" autocomplete="off" value="' + esc(it.n) + '"><input id="g-p-' + i + '" class="inp" inputmode="decimal" placeholder="0.00" aria-label="Item ' + (i + 1) + ' price" autocomplete="off" value="' + esc(it.p) + '"><button class="icon-btn" data-act="rmItem" data-id="' + i + '" aria-label="Remove item ' + (i + 1) + '">' + svg(ICON.x, 18) + '</button></div>';
+    }).join('');
+    return '<div class="card stack" style="gap:8px;margin-top:12px"><h2>What did you buy?</h2><p class="note">List each item and what it cost. You can skip this and just log the total.</p>' + dl + rows +
+      '<button class="btn2 btn-sm" data-act="addItem">Add another item</button>' +
+      '<div class="sec-h"><span class="muted">Items add up to</span><b class="num" id="g-total">WST ' + fmt(gTotal(f)) + '</b></div>' +
+      '<button class="btn2 btn-sm" data-act="gUseTotal">Use this as the amount</button></div>';
+  }
+  function itemLines(e) {
+    if (!e.items || !e.items.length) return '';
+    var sum = 0;
+    var l = e.items.slice().sort(function (a, b) { return b.p - a.p; }).map(function (it) { sum += it.p; return '<div class="sec-h small" style="min-height:28px"><span>' + esc(it.n) + '</span><b class="num">' + fmt(it.p) + '</b></div>'; }).join('');
+    var rest = Math.round((e.amount - sum) * 100) / 100;
+    if (rest > 0.004) l += '<div class="sec-h small muted" style="min-height:28px"><span>Not itemised</span><span class="num">' + fmt(rest) + '</span></div>';
+    return l;
+  }
+  function groceriesHTML() {
+    var cur = todayStr().slice(0, 7), r = ui.grRange, startM = r === 'all' ? '0000-00' : addMonth(cur, -(parseInt(r, 10) - 1));
+    var rng = [['1', 'This month'], ['3', '3 months'], ['12', '12 months'], ['all', 'All time']].map(function (x) { return '<button class="chip" data-act="grRange" data-v="' + x[0] + '" aria-pressed="' + (r === x[0]) + '">' + x[1] + '</button>'; }).join('');
+    var head = '<div class="chips" style="margin-top:0" role="group" aria-label="Period">' + rng + '</div>';
+    var trips = db.entries.filter(function (e) { return e.type === 'spend' && e.cat === 'Groceries' && e.date.slice(0, 7) >= startM; })
+      .sort(function (a, b) { return b.date.localeCompare(a.date) || b.t - a.t; });
+    if (!trips.length) return head + '<p class="empty">No grocery trips in this period yet. Tap Log a grocery trip, list what you bought and what each item cost, and your biggest costs will show up here.</p>';
+    var spent = 0, listed = 0, map = {};
+    trips.forEach(function (e) {
+      spent += e.amount;
+      (e.items || []).forEach(function (it) {
+        listed += it.p; var k = it.n.trim().toLowerCase(); var m = map[k] || (map[k] = { name: it.n, amt: 0, n: 0 }); m.amt += it.p; m.n++; m.name = it.n;
+      });
+    });
+    var arr = Object.keys(map).map(function (k) { var m = map[k]; m.avg = m.amt / m.n; return m; });
+    var key = ui.grSort === 'price' ? 'avg' : ui.grSort === 'often' ? 'n' : 'amt';
+    var big = arr.slice().sort(function (a, b) { return b.amt - a.amt; })[0];
+    var sorted = arr.slice().sort(function (a, b) { return b[key] - a[key] || b.amt - a.amt; });
+    var max = sorted.length ? sorted[0][key] || 1 : 1;
+    var shown = ui.grAll ? sorted : sorted.slice(0, 8);
+    var rows = shown.map(function (m, i) {
+      var val = key === 'avg' ? fmt(m.avg) + ' each' : key === 'n' ? m.n + (m.n === 1 ? ' time' : ' times') : fmt(m.amt);
+      var sub = key === 'amt' ? m.n + (m.n === 1 ? ' time' : ' times') + ' · about ' + fmt(m.avg) + ' each'
+        : key === 'avg' ? 'Bought ' + m.n + (m.n === 1 ? ' time' : ' times') + ' · total ' + fmt(m.amt)
+        : 'About ' + fmt(m.avg) + ' each · total ' + fmt(m.amt);
+      return '<div><div class="sec-h" style="min-height:0;align-items:flex-start;gap:12px"><span class="t" style="display:flex;flex-direction:column;min-width:0"><b>' + (i + 1) + '. ' + esc(m.name) + '</b><span class="muted small">' + sub + '</span></span><b class="num" style="white-space:nowrap">' + val + '</b></div><div class="gbar" aria-hidden="true"><i style="width:' + Math.max(2, Math.round(m[key] / max * 100)) + '%"></i></div></div>';
+    }).join('');
+    function sortChip(v, l) { return '<button class="chip" data-act="grSort" data-v="' + v + '" aria-pressed="' + (ui.grSort === v) + '">' + l + '</button>'; }
+    var tripRows = trips.slice(0, 10).map(function (e) {
+      var inner = '<span class="t"><b>' + esc(e.reason || 'Groceries') + '</b><span class="muted small">' + dateLabel(e.date) + ' · ' + esc(accName(e.account)) + ' · ' + (e.items ? e.items.length + ' item' + (e.items.length === 1 ? '' : 's') : 'no items listed') + '</span></span><span class="a num neg">−' + fmt(e.amount) + '</span>';
+      var out = '<button class="row" data-act="grOpen" data-id="' + e.id + '" aria-expanded="' + (ui.grOpen === e.id) + '">' + inner + '</button>';
+      if (ui.grOpen === e.id) out += '<div class="rowact" style="display:block">' + (itemLines(e) || '<div class="small muted">No items were listed for this trip.</div>') + '</div>';
+      return out;
+    }).join('');
+    return head +
+      '<div class="card stack" style="gap:6px"><span class="eyebrow">Spent on groceries</span><div class="total"><span class="cur">WST</span><span class="big">' + fmt(spent) + '</span></div>' +
+      '<span class="note">' + trips.length + ' trip' + (trips.length === 1 ? '' : 's') + ' · about ' + fmt(spent / trips.length) + ' a trip' + (listed ? ' · items listed for ' + fmt(listed) + ' of it' : '') + '</span>' +
+      (big ? '<p style="margin:6px 0 0"><b>' + esc(big.name) + '</b> costs you the most: ' + fmt(big.amt) + ' over ' + big.n + (big.n === 1 ? ' buy' : ' buys') + ', about ' + Math.round(big.amt / listed * 100) + '% of what you listed.</p>' : '<p class="note" style="margin-top:6px">No items listed yet. Add items when you log a trip to see what costs the most.</p>') + '</div>' +
+      (arr.length ? '<div class="card stack" style="gap:10px"><h2>What costs the most</h2><div class="chips" style="margin-top:0" role="group" aria-label="Rank by">' + sortChip('total', 'Total spent') + sortChip('price', 'Price each') + sortChip('often', 'Most often') + '</div>' + rows +
+        (arr.length > 8 ? '<button class="linkbtn" data-act="grAll">' + (ui.grAll ? 'Show fewer' : 'Show all ' + arr.length + ' items') + '</button>' : '') + '</div>' : '') +
+      '<div><h2 style="margin-bottom:2px">Recent trips</h2>' + tripRows + (trips.length > 10 ? '<p class="note">Showing the latest 10. Every entry is in History.</p>' : '') + '</div>';
+  }
+  /* ---------- currency ---------- */
+  var FXKEY = 'moneytracker.fx.v1', FXCURS = ['NZD', 'AUD', 'USD', 'EUR', 'GBP'], fxState = {}, fxData = loadFx();
+  var conv = { amt: '', cur: 'NZD', other: '', dir: 'to', rate: '' };
+  function loadFx() { try { var o = JSON.parse(localStorage.getItem(FXKEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function saveFx() { try { localStorage.setItem(FXKEY, JSON.stringify(fxData)); } catch (e) {} }
+  function codeOf(cur, other) { if (cur === 'OTHER') { var u = String(other || '').toUpperCase(); return /^[A-Z]{3}$/.test(u) && u !== 'WST' ? u : ''; } return cur || ''; }
+  function effCode(f) { return codeOf(f.fcur, f.fother); }
+  function parseRate(j) {
+    var r = null, i, list;
+    if (Array.isArray(j)) list = j; else if (j && Array.isArray(j.rates)) list = j.rates;
+    if (list) { for (i = 0; i < list.length; i++) { if (list[i] && list[i].quote === 'WST' && isFinite(list[i].rate)) r = list[i].rate; } if (r === null && list[0] && isFinite(list[0].rate)) r = list[0].rate; }
+    else if (j) { if (j.rates && isFinite(j.rates.WST)) r = j.rates.WST; else if (isFinite(j.rate)) r = j.rate; }
+    r = Number(r);
+    return isFinite(r) && r > 0.0001 && r < 100000 ? r : null;
+  }
+  function fetchJson(url) {
+    return new Promise(function (res, rej) {
+      var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var tm = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, 8000);
+      fetch(url, { signal: ctl ? ctl.signal : undefined, cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+        .then(function (j) { clearTimeout(tm); res(j); }).catch(function (e) { clearTimeout(tm); rej(e); });
+    });
+  }
+  function getRate(code, force) {
+    if (!/^[A-Z]{3}$/.test(code || '') || code === 'WST') return;
+    var c = fxData[code];
+    if (!force && c && Date.now() - c.at < 6 * 3600e3) return;
+    if (fxState[code] === 'loading') return;
+    fxState[code] = 'loading'; refreshFxUi();
+    var urls = ['https://api.frankfurter.dev/v2/rates?base=' + code + '&quotes=WST', 'https://open.er-api.com/v6/latest/' + code, 'https://api.frankfurter.dev/v1/latest?base=' + code + '&symbols=WST'];
+    (function next(i) {
+      if (i >= urls.length) { fxState[code] = 'fail'; refreshFxUi(); return; }
+      fetchJson(urls[i]).then(function (j) {
+        var r = parseRate(j); if (r === null) throw new Error('shape');
+        fxData[code] = { rate: r, at: Date.now() }; saveFx(); fxState[code] = 'ok'; refreshFxUi();
+      }).catch(function () { next(i + 1); });
+    })(0);
+  }
+  function rateAge(at) {
+    var d = Math.floor((Date.now() - at) / 864e5);
+    return { label: shortD(fromDate(new Date(at))), days: d };
+  }
+  function fxCalc(f) {
+    var code = effCode(f), amt = parseAmt(f.amount), cache = fxData[code], man = parseFloat(f.frate), over = parseAmt(f.fwst);
+    var rate = man > 0 ? man : cache ? cache.rate : null;
+    var wst = over > 0 ? over : (rate && amt > 0 ? Math.round(amt * rate * 100) / 100 : null);
+    return { code: code, amt: amt, rate: rate, wst: wst, over: over > 0, manual: man > 0, cache: cache, state: fxState[code] };
+  }
+  function rateStat(code, rate, man, cache, state) {
+    if (!code) return 'Type the 3-letter currency code to get a rate.';
+    if (man) return '1 ' + code + ' = ' + rate.toFixed(4) + ' WST (your own rate)';
+    if (cache) {
+      var a = rateAge(cache.at);
+      return '1 ' + code + ' = ' + cache.rate.toFixed(4) + ' WST · rate from ' + a.label + (state === 'loading' ? ' · updating…' : state === 'fail' ? ' · could not update, using the saved rate' : '') + (a.days >= 3 ? ' · this rate is ' + a.days + ' days old' : '');
+    }
+    if (state === 'loading') return 'Getting today\'s rate…';
+    return 'Could not get a rate (no internet?). Type your own rate below.';
+  }
+  function fxPrev(c) { return c.wst ? (c.over ? 'WST ' : '≈ WST ') + fmt(c.wst) : '—'; }
+  function fxStat(c) {
+    if (c.over) return 'Using the exact WST amount you typed.' + (c.rate ? ' The market rate would give about WST ' + fmt(Math.round(c.amt * c.rate * 100) / 100) + '.' : '');
+    return rateStat(c.code, c.rate, c.manual, c.cache, c.state);
+  }
+  function rateBoxShown(f, c) { return !!(f.manual || (!c.cache && c.state !== 'loading' && c.code)); }
+  function fxBlock(f) {
+    if (!f.fcur) return '';
+    var c = fxCalc(f);
+    var other = f.fcur === 'OTHER' ? '<label class="lbl" for="f-fother">Currency code (3 letters)</label><input id="f-fother" class="inp" maxlength="3" autocapitalize="characters" autocomplete="off" placeholder="e.g. FJD" value="' + esc(f.fother) + '">' : '';
+    return other + '<div class="card stack" style="gap:8px;margin-top:12px"><span class="eyebrow">What you paid, in tala</span><div class="num" id="fx-prev" style="font-size:26px">' + fxPrev(c) + '</div><div class="muted small" id="fx-stat" aria-live="polite">' + esc(fxStat(c)) + '</div>' +
+      '<div class="rowact" style="padding:0;border:0"><button class="btn2 btn-sm" data-act="fxRefresh">Refresh rate</button>' + (f.manual ? '' : '<button class="btn2 btn-sm" data-act="fxManual">Use my own rate</button>') + '</div>' +
+      '<div id="fx-ratebox"' + (rateBoxShown(f, c) ? '' : ' hidden') + '><label class="lbl" for="f-frate">Your rate: WST for 1 ' + esc(c.code || 'unit') + '</label><input id="f-frate" class="inp" inputmode="decimal" autocomplete="off" placeholder="e.g. 2.40" value="' + esc(f.frate) + '"></div>' +
+      '<label class="lbl" for="f-wst">Did your bank take a different amount? (optional)</label><input id="f-wst" class="inp" inputmode="decimal" autocomplete="off" placeholder="Exact WST taken from the account" value="' + esc(f.fwst) + '"></div>';
+  }
+  function fxChips(f) {
+    function chip(v, l) { return '<button class="chip" data-act="fcur" data-v="' + v + '" aria-pressed="' + ((f.fcur || 'WST') === v) + '">' + l + '</button>'; }
+    return '<div class="lbl">What currency was it in?</div><div class="chips" style="margin-top:0" role="group" aria-label="Currency">' + chip('WST', 'WST') + FXCURS.map(function (c) { return chip(c, c); }).join('') + chip('OTHER', 'Other') + '</div>';
+  }
+  function convCalc() {
+    var code = codeOf(conv.cur, conv.other), amt = parseAmt(conv.amt), cache = fxData[code], man = parseFloat(conv.rate);
+    var rate = man > 0 ? man : cache ? cache.rate : null, out = null;
+    if (rate && amt >= 0) out = conv.dir === 'to' ? Math.round(amt * rate * 100) / 100 : Math.round(amt / rate * 100) / 100;
+    return { code: code, amt: amt, rate: rate, out: out, manual: man > 0, cache: cache, state: fxState[code] };
+  }
+  function convOutText(c) {
+    if (!(c.out !== null && c.amt >= 0)) return '—';
+    return conv.dir === 'to' ? 'WST ' + fmt(c.out) : c.code + ' ' + fmt(c.out);
+  }
+  function updateConv() {
+    var c = convCalc(), o = document.getElementById('cv-out'), s = document.getElementById('cv-stat');
+    if (o) o.textContent = convOutText(c);
+    if (s) s.textContent = rateStat(c.code, c.rate, c.manual, c.cache, c.state);
+  }
+  function refreshFxUi() {
+    if (form && form.type === 'spend' && form.fcur) {
+      var c = fxCalc(form), p = document.getElementById('fx-prev'), s = document.getElementById('fx-stat');
+      if (p) p.textContent = fxPrev(c); if (s) s.textContent = fxStat(c);
+      var rb = document.getElementById('fx-ratebox'); if (rb) rb.hidden = !rateBoxShown(form, c);
+    }
+    var cb = document.getElementById('cv-ratebox');
+    if (cb && view === 'convert') { var cc2 = convCalc(); cb.hidden = !(conv.rate || (!cc2.cache && cc2.state !== 'loading' && cc2.code)); }
+    if (view === 'convert') updateConv();
+  }
+  function convertHTML() {
+    var c = convCalc();
+    function chip(act, v, l, sel) { return '<button class="chip" data-act="' + act + '" data-v="' + v + '" aria-pressed="' + sel + '">' + l + '</button>'; }
+    var curs = FXCURS.map(function (x) { return chip('cvcur', x, x, conv.cur === x); }).join('') + chip('cvcur', 'OTHER', 'Other', conv.cur === 'OTHER');
+    return '<div class="stack"><button class="linkbtn backlink" data-act="tab" data-v="more">' + svg(ICON.left, 18) + '<span>More</span></button>' +
+      '<div><div class="eyebrow">Uses recent market rates</div><h1>Currency converter</h1></div>' +
+      '<div class="chips" style="margin-top:0" role="group" aria-label="Direction">' + chip('cvdir', 'to', 'Into WST', conv.dir === 'to') + chip('cvdir', 'from', 'From WST', conv.dir === 'from') + '</div>' +
+      '<div class="lbl" style="margin-top:0">Currency</div><div class="chips" style="margin-top:0" role="group" aria-label="Currency">' + curs + '</div>' +
+      (conv.cur === 'OTHER' ? '<input id="cv-other" class="inp" maxlength="3" autocapitalize="characters" autocomplete="off" placeholder="3-letter code, e.g. FJD" value="' + esc(conv.other) + '" aria-label="Currency code">' : '') +
+      '<label class="lbl" for="cv-amt" style="margin-top:0">' + (conv.dir === 'to' ? 'Amount in ' + esc(c.code || 'that currency') : 'Amount in WST') + '</label><div class="amt"><span>' + (conv.dir === 'to' ? esc(c.code || '···') : 'WST') + '</span><input id="cv-amt" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(conv.amt) + '"></div>' +
+      '<div class="card stack" style="gap:6px"><span class="eyebrow">Comes to</span><div class="num" id="cv-out" style="font-size:30px">' + convOutText(c) + '</div><div class="muted small" id="cv-stat" aria-live="polite">' + esc(rateStat(c.code, c.rate, c.manual, c.cache, c.state)) + '</div>' +
+      '<div class="rowact" style="padding:0;border:0"><button class="btn2 btn-sm" data-act="cvRefresh">Refresh rate</button></div>' +
+      '<div id="cv-ratebox"' + (conv.rate || (!c.cache && c.state !== 'loading' && c.code) ? '' : ' hidden') + '><label class="lbl" for="cv-rate">Your rate: WST for 1 ' + esc(c.code || 'unit') + '</label><input id="cv-rate" class="inp" inputmode="decimal" autocomplete="off" placeholder="e.g. 2.40" value="' + esc(conv.rate) + '"></div></div>' +
+      '<p class="note">These are reference rates from public sources, updated about once a day. Your bank or PlayStation may use a slightly different rate and add a fee. To record a purchase, tap Log money, choose Spent, and pick the currency.</p></div>';
   }
   /* ---------- subscriptions ---------- */
   function fromDate(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -661,6 +849,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     return '<div class="stack"><div><div class="eyebrow">Your data stays on this phone</div><h1>More</h1></div>' +
       (ui.msg ? '<p class="say" role="status">' + esc(ui.msg) + '</p>' : '') +
       '<div class="card stack" style="gap:10px"><h2>Pay and entries</h2><button class="btn" data-act="openPay">Log a pay day</button><button class="btn2" data-act="tab" data-v="cuts">See pay cuts</button><button class="btn2" data-act="tab" data-v="history">See every entry</button></div>' +
+      '<div class="card stack" style="gap:10px"><h2>Groceries</h2><p class="note">See which grocery items cost you the most. Log a trip and list what you bought.</p><button class="btn2" data-act="openGroceries">Open groceries</button></div>' +
+      '<div class="card stack" style="gap:10px"><h2>Currency converter</h2><p class="note">Turn prices in NZD, AUD, USD and more into tala using recent market rates. To record a purchase in another currency, use Log money, then Spent.</p><button class="btn2" data-act="openConv">Open the converter</button></div>' +
       '<div class="card stack" style="gap:10px"><h2>Back up your data</h2><p class="note">If you clear this browser\'s website data or lose the phone, the entries are gone. Copy a backup now and then, and keep it in Notes or a message to yourself.</p>' +
       '<button class="btn" data-act="copyBackup">Copy backup</button><button class="btn2" data-act="dlBackup">Save backup as a file</button>' +
       (ui.showBackup ? '<textarea id="backup-text" class="inp" readonly aria-label="Backup text">' + esc(ui.backup) + '</textarea>' : '<button class="linkbtn" data-act="showBackup">Show backup text</button>') + '</div>' +
@@ -671,7 +861,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<div class="card stack" style="gap:10px"><h2>Start again</h2>' + eraseBlock + '</div></div>';
   }
   function newForm(type) {
-    var f = { type: type, account: 'cheque', amount: '', reason: '', cat: 'Food', who: '', date: todayStr(), err: '', gross: '', cuts: [], owed: false };
+    var f = { type: type, account: 'cheque', amount: '', reason: '', cat: 'Food', who: '', date: todayStr(), err: '', gross: '', cuts: [], owed: false, fcur: '', fother: '', fwst: '', frate: '', manual: false, items: null };
     if (type === 'pay') {
       var lp = lastPay();
       if (lp && lp.cuts && lp.cuts.length) f.cuts = lp.cuts.map(function (c) { return { name: c.name, amount: '', hint: fmt(c.amount) }; });
@@ -712,12 +902,12 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<div class="save"><button class="btn" data-act="savePay">Save pay day</button></div></div></div>';
   }
   function tabsHTML() {
-    function t(v, label, icon) { return '<button class="tab" data-act="tab" data-v="' + v + '"' + ((view === v || (v === 'more' && view === 'cuts') || (v === 'home' && view === 'history')) ? ' aria-current="page"' : '') + '>' + svg(icon) + '<span>' + label + '</span></button>'; }
+    function t(v, label, icon) { return '<button class="tab" data-act="tab" data-v="' + v + '"' + ((view === v || (v === 'more' && (view === 'cuts' || view === 'convert')) || (v === 'home' && view === 'history')) ? ' aria-current="page"' : '') + '>' + svg(icon) + '<span>' + label + '</span></button>'; }
     return '<nav class="tabs" aria-label="Main"><div class="tabs-in">' + t('home', 'Home', ICON.home) + t('reports', 'Reports', ICON.bars) + t('subs', 'Subs', ICON.repeat) + t('owed', 'Owed', ICON.people) + t('credit', 'Credit', ICON.phone) +
       t('more', 'More', '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>') + '</div></nav>';
   }
   function fabHTML() {
-    var m = { home: ['openSheet', 'Log money'], owed: ['openDebtForm', 'Add a debt'], subs: ['openSubForm', 'Add a subscription'], credit: ['openTopup', 'Log a top-up'] }[view];
+    var m = { groc: ['openGrocery', 'Log a grocery trip'], home: ['openSheet', 'Log money'], owed: ['openDebtForm', 'Add a debt'], subs: ['openSubForm', 'Add a subscription'], credit: ['openTopup', 'Log a top-up'] }[view === 'reports' ? 'groc' : view];
     return '<div class="fabwrap"><button class="btn fab" data-act="' + m[0] + '">' + svg(ICON.plus, 18) + '<span>' + m[1] + '</span></button></div>';
   }
   function sheetHTML() {
@@ -726,6 +916,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     if (form.type === 'sub') return subSheetHTML();
     if (form.type === 'repay') return repaySheetHTML();
     var f = form, isSp = f.type === 'spend', isDe = f.type === 'deposit', isTr = f.type === 'transfer';
+    if (isSp && f.cat === 'Groceries' && !f.items) f.items = [{ n: '', p: '' }, { n: '', p: '' }, { n: '', p: '' }];
     var other = f.account === 'cheque' ? 'savings' : 'cheque';
     function seg(v, label) { return '<button data-act="ftype" data-v="' + v + '" data-v2="' + v + '" aria-pressed="' + (f.type === v) + '">' + label + '</button>'; }
     var accs = db.accounts.map(function (a) {
@@ -736,10 +927,13 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     return '<div class="sheet" role="dialog" aria-modal="true" aria-label="Log money"><div class="wrap">' +
       '<div class="sheet-h"><h1>Log money</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' +
       segBar(f.type) +
-      '<label class="lbl" for="f-amount">How much?</label><div class="amt"><span>WST</span><input id="f-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.amount) + '"></div>' +
+      (isSp ? fxChips(f) : '') +
+      '<label class="lbl" for="f-amount">' + (isSp && f.fcur ? 'Price in ' + esc(effCode(f) || 'that currency') : 'How much?') + '</label><div class="amt"><span>' + (isSp && f.fcur ? esc(effCode(f) || '···') : 'WST') + '</span><input id="f-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.amount) + '"></div>' +
+      (isSp ? fxBlock(f) : '') +
       '<div class="lbl">' + label + '</div><div class="achips">' + accs + '</div>' +
       (isTr ? '<p class="into muted">Moves into <strong style="color:var(--fg)">' + esc(accName(other)) + '</strong></p>' : '') +
       (isSp ? '<label class="lbl" for="f-reason">Why did you take it out?</label><input id="f-reason" class="inp" placeholder="e.g. groceries, fuel, lunch" value="' + esc(f.reason) + '"><div class="chips" role="group" aria-label="Reason">' + cats + '</div>' : '') +
+      (isSp && f.cat === 'Groceries' ? itemsBlock(f) : '') +
       (isSp && f.cat === 'Credit' ? '<label class="lbl" for="f-who">Who was the credit for?</label><input id="f-who" class="inp" placeholder="Leave empty if it was for you" value="' + esc(f.who) + '"><label class="check"><input id="f-owed" type="checkbox"' + (f.owed ? ' checked' : '') + '><span>Add to Owed so they can pay me back<br><span class="muted small">Leave this off if it is a gift.</span></span></label>' : '') +
       (isDe ? '<label class="lbl" for="f-reason">Where did it come from?</label><input id="f-reason" class="inp" placeholder="e.g. pay, gift, paid back by someone" value="' + esc(f.reason) + '">' : '') +
       '<label class="lbl" for="f-date">Date</label><input id="f-date" class="inp" type="date" value="' + esc(f.date) + '">' +
@@ -751,8 +945,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     var root = document.getElementById('app');
     var sh = document.querySelector('.sheet'), st = sh ? sh.scrollTop : 0;
     if (!db) { root.innerHTML = setupHTML(); return; }
-    var body = view === 'home' ? homeHTML() : view === 'history' ? historyHTML() : view === 'reports' ? reportsHTML() : view === 'cuts' ? cutsHTML() : view === 'owed' ? owedHTML() : view === 'credit' ? creditHTML() : view === 'subs' ? subsHTML() : moreHTML();
-    var showFab = !form && (view === 'home' || view === 'owed' || view === 'credit' || (view === 'subs' && !openSub));
+    var body = view === 'home' ? homeHTML() : view === 'history' ? historyHTML() : view === 'reports' ? reportsHTML() : view === 'cuts' ? cutsHTML() : view === 'owed' ? owedHTML() : view === 'credit' ? creditHTML() : view === 'subs' ? subsHTML() : view === 'convert' ? convertHTML() : moreHTML();
+    var showFab = !form && (view === 'home' || view === 'owed' || view === 'credit' || (view === 'subs' && !openSub) || (view === 'reports' && ui.repMode === 'groceries'));
     root.innerHTML = bannerHTML() + (view === 'home' ? renewalCheck() : '') + body + tabsHTML() + (showFab ? fabHTML() : '') + (form ? sheetHTML() : '') + (toast ? '<div class="toast" role="status">' + esc(toast) + '</div>' : '');
     var ns = document.querySelector('.sheet'); if (ns && st) ns.scrollTop = st;
   }
@@ -777,13 +971,14 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     add('spend', 0, 18.5, 'cheque', { cat: 'Food', reason: 'Lunch' });
     add('spend', 1, 60, 'cheque', { cat: 'Transport', reason: 'Fuel' });
     add('spend', 2, 20, 'cheque', { cat: 'Credit', reason: 'Phone top-up', who: '' });
-    add('spend', 3, 142.3, 'cheque', { cat: 'Food', reason: 'Groceries' });
+    add('spend', 3, 142.3, 'cheque', { cat: 'Groceries', reason: 'Weekly shop', items: [{ n: 'Rice 10kg', p: 45 }, { n: 'Chicken', p: 28.5 }, { n: 'Tinned fish', p: 16.8 }, { n: 'Eggs', p: 12 }, { n: 'Bread', p: 9.5 }, { n: 'Cooking oil', p: 14.5 }] });
+    add('spend', 17, 85.4, 'cheque', { cat: 'Groceries', reason: 'Weekly shop', items: [{ n: 'Chicken', p: 26 }, { n: 'Eggs', p: 12.4 }, { n: 'Milk', p: 7 }, { n: 'Bread', p: 9 }, { n: 'Cooking oil', p: 14 }, { n: 'Taro', p: 17 }] });
     add('spend', 5, 10, 'cheque', { cat: 'Credit', reason: 'Top-up', who: 'Mele' });
     add('spend', 6, 95, 'cheque', { cat: 'Bills', reason: 'Power bill' });
     add('pay', 7, 1750, 'cheque', { reason: 'Fortnight pay', gross: 2139.1, cuts: [{ name: 'Government tax', amount: 214 }, { name: 'NPF contribution', amount: 140 }, { name: 'Social club', amount: 35.1 }] });
     add('transfer', 7, 200, 'cheque', { to: 'savings' });
     add('spend', 9, 45.1, 'cheque', { cat: 'Other', reason: 'Haircut' });
-    add('spend', 33, 120, 'cheque', { cat: 'Food', reason: 'Groceries' });
+    add('spend', 33, 120, 'cheque', { cat: 'Groceries', reason: 'Weekly shop', items: [{ n: 'Rice 10kg', p: 44 }, { n: 'Chicken', p: 30 }, { n: 'Eggs', p: 11 }, { n: 'Bread', p: 9 }, { n: 'Taro', p: 18 }, { n: 'Tinned fish', p: 8 }] });
     add('spend', 36, 60, 'cheque', { cat: 'Transport', reason: 'Fuel' });
     add('pay', 38, 1750, 'cheque', { reason: 'Fortnight pay', gross: 2139.1, cuts: [{ name: 'Government tax', amount: 214 }, { name: 'NPF contribution', amount: 140 }, { name: 'Social club', amount: 35.1 }] });
     add('spend', 40, 90, 'cheque', { cat: 'Bills', reason: 'Power bill' });
@@ -818,6 +1013,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       var c = { id: String(e.id || uid() + j), t: typeof e.t === 'number' ? e.t : j, type: e.type, amount: e.amount, account: e.account, date: e.date };
       if (e.to) c.to = e.to; if (e.cat) c.cat = String(e.cat).slice(0, 40); if (e.reason) c.reason = String(e.reason).slice(0, 200); if (e.who) c.who = String(e.who).slice(0, 80);
       if (e.debtId) c.debtId = String(e.debtId);
+      if (Array.isArray(e.items)) { var its = e.items.filter(function (it) { return it && typeof it.n === 'string' && typeof it.p === 'number' && it.p >= 0; }).slice(0, 300).map(function (it) { return { n: it.n.slice(0, 60), p: it.p }; }); if (its.length) c.items = its; }
+      if (e.fx && typeof e.fx.amt === 'number' && typeof e.fx.rate === 'number' && /^[A-Z]{3}$/.test(String(e.fx.cur))) c.fx = { cur: e.fx.cur, amt: e.fx.amt, rate: e.fx.rate };
       if (typeof e.gross === 'number') c.gross = e.gross;
       if (Array.isArray(e.cuts)) c.cuts = e.cuts.filter(function (x) { return x && typeof x.amount === 'number'; }).map(function (x) { return { name: String(x.name || 'Cut').slice(0, 60), amount: x.amount }; });
       ents.push(c);
@@ -956,12 +1153,51 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       case 'ftype': { var keepAcc = form.account, keepDate = form.date; form = newForm(v); form.account = keepAcc; form.date = keepDate; render(); return; }
       case 'facc': form.account = v; render(); return;
       case 'fcat': form.cat = v; render(); return;
+      case 'addItem': form.items.push({ n: '', p: '' }); render(); var ni = document.getElementById('g-n-' + (form.items.length - 1)); if (ni) ni.focus(); return;
+      case 'rmItem': form.items.splice(parseInt(id, 10), 1); if (!form.items.length) form.items.push({ n: '', p: '' }); render(); return;
+      case 'gUseTotal': { var gt0 = gTotal(form); if (gt0 > 0) { form.amount = gt0.toFixed(2); render(); } return; }
+      case 'openGrocery': form = newForm('spend'); form.cat = 'Groceries'; render(); var gn = document.getElementById('g-n-0'); if (gn) gn.focus(); return;
+      case 'openGroceries': view = 'reports'; ui.repMode = 'groceries'; openRow = null; ui.confirm = null; render(); window.scrollTo(0, 0); return;
+      case 'grRange': ui.grRange = v; ui.grOpen = null; render(); return;
+      case 'grSort': ui.grSort = v; render(); return;
+      case 'grAll': ui.grAll = !ui.grAll; render(); return;
+      case 'grOpen': ui.grOpen = ui.grOpen === id ? null : id; render(); return;
+      case 'fcur': { form.fcur = v === 'WST' ? '' : v; form.fother = ''; form.fwst = ''; form.frate = ''; form.manual = false; render(); if (form.fcur && form.fcur !== 'OTHER') getRate(form.fcur); return; }
+      case 'fxRefresh': { var rc = effCode(form); if (rc) { getRate(rc, true); } return; }
+      case 'fxManual': form.manual = true; render(); return;
+      case 'openConv': view = 'convert'; openRow = null; openSub = null; ui.confirm = null; render(); window.scrollTo(0, 0); getRate(codeOf(conv.cur, conv.other)); return;
+      case 'cvcur': conv.cur = v; conv.rate = ''; render(); getRate(codeOf(conv.cur, conv.other)); return;
+      case 'cvdir': conv.dir = v; render(); return;
+      case 'cvRefresh': getRate(codeOf(conv.cur, conv.other), true); return;
       case 'saveEntry': {
-        var amt = parseAmt(form.amount);
+        var amt = parseAmt(form.amount), fxInfo = null, gItems = null, gSum = 0, gBad = '';
+        if (form.type === 'spend' && form.cat === 'Groceries' && form.items) {
+          gItems = [];
+          form.items.forEach(function (it) {
+            var nm = (it.n || '').trim(), pr = parseAmt(it.p);
+            if (!nm && !(pr > 0)) return;
+            if (!(pr > 0)) { gBad = nm || 'an item'; return; }
+            gItems.push({ n: (nm || 'Item').slice(0, 60), p: Math.round(pr * 100) / 100 }); gSum += pr;
+          });
+          gSum = Math.round(gSum * 100) / 100;
+          if (gBad) { form.err = 'Add a price for ' + gBad + ', or remove it.'; render(); return; }
+          if (!gItems.length) gItems = null;
+        }
+        if (!(amt > 0) && gSum > 0 && !form.fcur) amt = gSum;
         if (!(amt > 0)) { form.err = 'Enter an amount above zero.'; render(); return; }
+        if (form.type === 'spend' && form.fcur) {
+          var fc = fxCalc(form);
+          if (!fc.code) { form.err = 'Type the 3-letter currency code, for example FJD.'; render(); return; }
+          if (!(fc.wst > 0)) { form.err = 'No rate yet. Tap Refresh rate, type your own rate, or type the exact WST amount your bank took.'; render(); return; }
+          fxInfo = { cur: fc.code, amt: amt, rate: Math.round(fc.wst / amt * 1e6) / 1e6 };
+          amt = fc.wst;
+        }
+        if (gItems && gSum > amt + 0.004) { form.err = 'Your items add up to WST ' + fmt(gSum) + ', which is more than the amount (WST ' + fmt(amt) + '). Fix an item, or tap Use this as the amount.'; render(); return; }
         if (!form.date) { form.err = 'Pick a date.'; render(); return; }
         if (form.type === 'spend' && form.cat === 'Credit' && form.owed && !form.who.trim()) { form.err = 'Type who the credit was for to add it to Owed.'; render(); return; }
         var e = { id: uid(), t: Date.now(), type: form.type, amount: amt, account: form.account, date: form.date };
+        if (fxInfo) e.fx = fxInfo;
+        if (gItems && form.type === 'spend') e.items = gItems;
         if (form.type === 'transfer') e.to = form.account === 'cheque' ? 'savings' : 'cheque';
         if (form.type === 'spend') { e.cat = form.cat; e.reason = form.reason.trim(); if (form.cat === 'Credit') e.who = form.who.trim(); }
         if (form.type === 'deposit') e.reason = form.reason.trim();
@@ -1039,6 +1275,11 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       else if (id === 'f-reason') form.reason = el.value;
       else if (id === 'f-who') form.who = el.value;
       else if (id === 'f-date') form.date = el.value;
+      else if (id.indexOf('g-n-') === 0 && form.items && form.items[+id.slice(4)]) form.items[+id.slice(4)].n = el.value;
+      else if (id.indexOf('g-p-') === 0 && form.items && form.items[+id.slice(4)]) { form.items[+id.slice(4)].p = el.value; var gtEl = document.getElementById('g-total'); if (gtEl) gtEl.textContent = 'WST ' + fmt(gTotal(form)); }
+      else if (id === 'f-wst') form.fwst = el.value;
+      else if (id === 'f-frate') form.frate = el.value;
+      else if (id === 'f-fother') { form.fother = el.value.toUpperCase(); el.value = form.fother; var oc = effCode(form); if (oc) getRate(oc); }
       else if (id === 's-name') form.name = el.value;
       else if (id === 's-cost') form.cost = el.value;
       else if (id === 's-renews') form.renews = el.value;
@@ -1052,7 +1293,11 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       else if (id.indexOf('pc-n-') === 0 && form.cuts) form.cuts[parseInt(id.slice(5), 10)].name = el.value;
       else if (id.indexOf('pc-a-') === 0 && form.cuts) form.cuts[parseInt(id.slice(5), 10)].amount = el.value;
       if (form.type === 'pay') { var pn = document.getElementById('p-net'); if (pn) pn.textContent = netText(form); }
+      if (form.type === 'spend' && form.fcur) refreshFxUi();
     }
+    if (id === 'cv-amt') { conv.amt = el.value; updateConv(); }
+    else if (id === 'cv-rate') { conv.rate = el.value; updateConv(); }
+    else if (id === 'cv-other') { conv.other = el.value.toUpperCase(); el.value = conv.other; updateConv(); var cc = codeOf(conv.cur, conv.other); if (cc) getRate(cc); }
     if (id === 'set-cheque') ui.setup.cheque = el.value;
     else if (id === 'set-savings') ui.setup.savings = el.value;
     else if (id === 'imp-text') ui.importText = el.value;
