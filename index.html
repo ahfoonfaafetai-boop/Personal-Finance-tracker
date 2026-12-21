@@ -144,6 +144,16 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
 .cutrow .inp{min-width:0;flex:1}
 .cutrow .cut-amt{flex:none;width:112px;text-align:right}
 .backlink{display:inline-flex;align-items:center;gap:4px}
+#bg-layer{position:fixed;inset:0;z-index:-1;pointer-events:none}
+#bg-pic,#bg-fade{position:absolute;inset:0}
+#bg-pic{background-size:cover;background-position:center}
+#bg-fade{background:var(--bg)}
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.swatch{width:40px;height:40px;border-radius:50%;border:2px solid var(--line2);padding:0;cursor:pointer}
+.swatch[aria-pressed="true"]{outline:3px solid var(--fg);outline-offset:2px}
+.colorin{width:56px;height:44px;border:1px solid var(--line2);border-radius:12px;padding:2px;background:var(--surface);cursor:pointer;flex:none}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.vh:focus-visible + label{outline:2px solid var(--accent);outline-offset:2px}
 .gi{display:grid;grid-template-columns:minmax(0,1fr) 92px 44px;gap:8px;align-items:center}
 .gi .inp{margin:0;min-width:0}
 .gbar{height:8px;border-radius:4px;background:var(--track);overflow:hidden;margin:6px 0 12px}
@@ -306,7 +316,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       if (ui.confirm === 'del:' + e.id) {
         out += '<div class="rowact"><span class="small">Delete this entry? Balances change back.</span><button class="btn btn-sm btn-danger" data-act="doDelete" data-id="' + e.id + '">Yes, delete</button><button class="btn2 btn-sm" data-act="keep">Keep it</button></div>';
       } else {
-        out += '<div class="rowact"><button class="btn2 btn-sm danger" data-act="askDelete" data-id="' + e.id + '">Delete entry</button></div>';
+        out += '<div class="rowact">' + (canEdit(e) ? '<button class="btn btn-sm" data-act="editEntry" data-id="' + e.id + '">Edit entry</button>' : '') + '<button class="btn2 btn-sm danger" data-act="askDelete" data-id="' + e.id + '">Delete entry</button></div>';
       }
     }
     return out;
@@ -348,15 +358,15 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       (recent || '<p class="empty">Nothing logged yet. Tap Log money to add your first entry.</p>') + '</div></div>';
   }
   function historyHTML() {
-    var list = sorted(), out = '', last = '';
+    var list = ordered(sorted()), out = '', last = '';
     list.forEach(function (e) {
       var m = e.date.slice(0, 7);
       if (m !== last) { out += '<div class="mhead">' + monthName(m) + '</div>'; last = m; }
       out += rowHTML(e, true);
     });
-    return '<div class="stack"><div><div class="eyebrow">Every entry</div><h1>History</h1></div>' +
+    return '<div class="stack"><div><div class="eyebrow">Every entry</div><h1>History</h1></div>' + (list.length ? orderChips() : '') +
       '<div>' + (out || '<p class="empty">No entries yet.</p>') + '</div>' +
-      (list.length ? '<p class="note">Tap an entry to delete it.</p>' : '') + '</div>';
+      (list.length ? '<p class="note">Tap an entry to edit or delete it.</p>' : '') + '</div>';
   }
   var PAL = ['#0F8B8B', '#C9882A', '#C2543A', '#4A6FA5', '#8A63B5', '#6F9A3A', '#9A9A9A'];
   function insightsHTML() {
@@ -498,7 +508,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       (done.length ? '<div><button class="linkbtn" data-act="toggleSettled">' + (showSettled ? 'Hide' : 'Show') + ' paid back (' + done.length + ')</button>' + (showSettled ? done.map(card).join('') : '') + '</div>' : '') + '</div>';
   }
   function creditHTML() {
-    var credits = sorted().filter(function (e) { return e.type === 'spend' && e.cat === 'Credit'; });
+    var credits = ordered(sorted().filter(function (e) { return e.type === 'spend' && e.cat === 'Credit'; }));
     var m = todayStr().slice(0, 7), mine = 0, others = 0;
     credits.forEach(function (e) { if (e.date.slice(0, 7) !== m) return; if (e.who) others += e.amount; else mine += e.amount; });
     var tot = mine + others, pct = tot ? Math.round(mine / tot * 100) : 0;
@@ -513,8 +523,136 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<div class="card stack" style="gap:10px"><div><span class="eyebrow">' + monthName(m) + ' so far</span><div class="total"><span class="cur">WST</span><span class="big">' + fmt(tot) + '</span></div></div>' +
       '<div class="split" role="img" aria-label="' + fmt(mine) + ' for you, ' + fmt(others) + ' for others"><i style="display:block;width:' + pct + '%;background:var(--accent)"></i><i style="display:block;flex:1;background:var(--gold)"></i></div>' +
       '<div class="sec-h small"><span><b class="num">' + fmt(mine) + '</b> <span class="muted">for you</span></span><span><b class="num">' + fmt(others) + '</b> <span class="muted">for others</span></span></div></div>' +
+      (credits.length > 1 ? orderChips() : '') +
       '<div><h2 style="margin-bottom:2px">Top-ups</h2>' + (out || '<p class="empty">No phone credit logged yet. Tap Log a top-up to add one.</p>') + '</div>' +
       '<p class="note">Credit for someone else counts as a gift unless you add it to Owed.</p></div>';
+  }
+  /* ---------- list order + editing ---------- */
+  var PREFKEY = 'moneytracker.prefs.v1', prefs = loadPrefs();
+  function loadPrefs() { try { var o = JSON.parse(localStorage.getItem(PREFKEY) || '{}'); return { order: o && o.order === 'new' ? 'new' : 'old' }; } catch (e) { return { order: 'old' }; } }
+  function savePrefs() { try { localStorage.setItem(PREFKEY, JSON.stringify(prefs)); } catch (e) {} }
+  function ordered(list) { return prefs.order === 'old' ? list.slice().reverse() : list; }
+  function orderChips() {
+    return '<div class="chips" style="margin-top:0" role="group" aria-label="Order"><button class="chip" data-act="order" data-v="old" aria-pressed="' + (prefs.order === 'old') + '">Oldest first</button><button class="chip" data-act="order" data-v="new" aria-pressed="' + (prefs.order === 'new') + '">Newest first</button></div>';
+  }
+  function formFromEntry(e) {
+    var f = newForm(e.type);
+    f.editId = e.id; f.account = e.account; f.date = e.date; f.amount = String(e.amount);
+    if (e.type === 'pay') { f.gross = String(e.gross || e.amount); f.cuts = (e.cuts || []).map(function (c) { return { name: c.name, amount: String(c.amount), hint: '' }; }); }
+    if (e.type === 'spend') {
+      f.reason = e.reason || ''; f.cat = e.cat || 'Other'; f.who = e.who || ''; f.owed = !!e.debtId;
+      if (e.items) f.items = e.items.map(function (it) { return { n: it.n, p: String(it.p) }; });
+      if (e.fx) { f.amount = String(e.fx.amt); f.fwst = String(e.amount); if (FXCURS.indexOf(e.fx.cur) >= 0) f.fcur = e.fx.cur; else { f.fcur = 'OTHER'; f.fother = e.fx.cur; } }
+    }
+    if (e.type === 'deposit') f.reason = e.reason || '';
+    return f;
+  }
+  function canEdit(e) { return e.type === 'spend' || e.type === 'deposit' || e.type === 'transfer' || e.type === 'pay'; }
+  /* ---------- appearance ---------- */
+  var THEMEKEY = 'moneytracker.theme.v1', IMGRE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+  var theme = loadTheme(), origTheme = document.documentElement.getAttribute('data-theme');
+  function loadTheme() {
+    var t = { accent: '', mode: 'auto', img: '', vis: 35 };
+    try {
+      var o = JSON.parse(localStorage.getItem(THEMEKEY) || '{}');
+      if (o && /^#[0-9a-fA-F]{6}$/.test(o.accent || '')) t.accent = o.accent;
+      if (o && (o.mode === 'light' || o.mode === 'dark')) t.mode = o.mode;
+      if (o && typeof o.img === 'string' && o.img.length < 3e6 && IMGRE.test(o.img)) t.img = o.img;
+      if (o && typeof o.vis === 'number' && o.vis >= 10 && o.vis <= 90) t.vis = Math.round(o.vis);
+    } catch (e) {}
+    return t;
+  }
+  function saveTheme() { try { localStorage.setItem(THEMEKEY, JSON.stringify(theme)); return true; } catch (e) { return false; } }
+  function hex2rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function rgb2hex(c) { return '#' + c.map(function (v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? '0' : '') + v.toString(16); }).join(''); }
+  function lum(c) { var a = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; }
+  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function rgb2hsl(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2, d = mx - mn;
+    if (d) { s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
+    return [h, s, l];
+  }
+  function hsl2rgb(c) {
+    var h = c[0], s = c[1], l = c[2];
+    function f(p, q, t) { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }
+    if (!s) return [l * 255, l * 255, l * 255];
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    return [f(p, q, h + 1 / 3) * 255, f(p, q, h) * 255, f(p, q, h - 1 / 3) * 255];
+  }
+  function isDarkNow() {
+    if (theme.mode === 'dark') return true; if (theme.mode === 'light') return false;
+    if (origTheme === 'dark') return true; if (origTheme === 'light') return false;
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function fitAccent(hex) {
+    var dark = isDarkNow(), surf = dark ? [23, 35, 38] : [255, 255, 255], rgb = hex2rgb(hex), changed = false, hsl = rgb2hsl(rgb), n = 0;
+    while (contrast(rgb, surf) < 3 && n++ < 60) { hsl[2] = Math.max(0, Math.min(1, hsl[2] + (dark ? 0.015 : -0.015))); rgb = hsl2rgb(hsl); changed = true; }
+    return { hex: rgb2hex(rgb), changed: changed };
+  }
+  function onAccent(hex) { var c = hex2rgb(hex); return contrast(c, [255, 255, 255]) >= contrast(c, [11, 31, 32]) ? '#FFFFFF' : '#0B1F20'; }
+  function applyTheme() {
+    var root = document.documentElement;
+    if (theme.mode === 'light' || theme.mode === 'dark') root.setAttribute('data-theme', theme.mode);
+    else if (origTheme) root.setAttribute('data-theme', origTheme); else root.removeAttribute('data-theme');
+    if (theme.accent) {
+      var a = fitAccent(theme.accent);
+      root.style.setProperty('--accent', a.hex); root.style.setProperty('--on-accent', onAccent(a.hex)); root.style.setProperty('--pay-solid', a.hex);
+    } else { ['--accent', '--on-accent', '--pay-solid'].forEach(function (k) { root.style.removeProperty(k); }); }
+    var layer = document.getElementById('bg-layer');
+    if (!layer) {
+      layer = document.createElement('div'); layer.id = 'bg-layer'; layer.setAttribute('aria-hidden', 'true');
+      layer.innerHTML = '<div id="bg-pic"></div><div id="bg-fade"></div>'; document.body.insertBefore(layer, document.body.firstChild);
+    }
+    if (theme.img) {
+      layer.style.display = 'block';
+      document.getElementById('bg-pic').style.backgroundImage = 'url("' + theme.img + '")';
+      document.getElementById('bg-fade').style.opacity = String(1 - theme.vis / 100);
+    } else { layer.style.display = 'none'; }
+  }
+  function updateThemeNote() {
+    var n = document.getElementById('th-note'); if (!n) return;
+    n.textContent = theme.accent && fitAccent(theme.accent).changed ? 'That colour was a little too light or dark to read, so the app nudged it to keep text easy to read.' : '';
+  }
+  function shrinkImage(file, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var tries = [[1600, 0.72], [1200, 0.6], [900, 0.5]], out = '';
+        for (var i = 0; i < tries.length; i++) {
+          var s = Math.min(1, tries[i][0] / Math.max(im.width, im.height)), c = document.createElement('canvas'), x;
+          c.width = Math.max(1, Math.round(im.width * s)); c.height = Math.max(1, Math.round(im.height * s));
+          x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', tries[i][1]);
+          if (out.length < 1200000) break;
+        }
+        cb(IMGRE.test(out) ? out : '');
+      };
+      im.onerror = function () { cb(''); };
+      im.src = fr.result;
+    };
+    fr.onerror = function () { cb(''); };
+    fr.readAsDataURL(file);
+  }
+  function themeCard() {
+    var presets = [['Teal', '#0F6B6B'], ['Blue', '#2F6FBF'], ['Purple', '#7A4FB5'], ['Pink', '#C2417A'], ['Red', '#C2432F'], ['Orange', '#C4651B'], ['Green', '#3F8F3F'], ['Slate', '#4A5A6A']].map(function (p) {
+      return '<button class="swatch" data-act="thPreset" data-v="' + p[1] + '" aria-label="' + p[0] + '" aria-pressed="' + (theme.accent.toLowerCase() === p[1].toLowerCase()) + '" style="background:' + p[1] + '"></button>';
+    }).join('');
+    function mchip(v, l) { return '<button class="chip" data-act="thMode" data-v="' + v + '" aria-pressed="' + (theme.mode === v) + '">' + l + '</button>'; }
+    var pic = theme.img
+      ? '<img alt="" src="' + theme.img + '" style="width:100%;height:90px;object-fit:cover;border-radius:12px;display:block">' +
+        '<label class="lbl" for="th-vis" style="margin:4px 0 0">How strong the picture is: <span id="th-vis-l">' + theme.vis + '%</span></label><input id="th-vis" type="range" min="10" max="90" step="5" value="' + theme.vis + '" style="width:100%;min-height:44px;accent-color:var(--accent)">' +
+        '<button class="btn2 danger" data-act="thRemoveImg">Remove the picture</button>'
+      : '<p class="note">Pick a photo from your phone. It is shrunk and kept on this phone only.</p>';
+    return '<div class="card stack" style="gap:10px"><h2>Appearance</h2>' +
+      '<div class="lbl" style="margin:0">Main colour</div><div class="swatches" role="group" aria-label="Colour choices">' + presets + '</div>' +
+      '<div class="field-row" style="align-items:center"><input id="th-color" class="colorin" type="color" value="' + (theme.accent || '#0F6B6B') + '" aria-label="Pick any colour"><span class="note" style="flex:1">Or pick any colour you like.</span><button class="btn2 btn-sm" data-act="thReset">Reset</button></div>' +
+      '<p class="note" id="th-note" aria-live="polite">' + (theme.accent && fitAccent(theme.accent).changed ? 'That colour was a little too light or dark to read, so the app nudged it to keep text easy to read.' : '') + '</p>' +
+      '<div class="lbl" style="margin:0">Light or dark</div><div class="chips" style="margin-top:0" role="group" aria-label="Light or dark">' + mchip('auto', 'Match my phone') + mchip('light', 'Light') + mchip('dark', 'Dark') + '</div>' +
+      '<div class="lbl" style="margin:6px 0 0">Background picture</div>' + pic +
+      '<input id="th-img" class="vh" type="file" accept="image/*"><label class="btn2" for="th-img" style="display:flex;align-items:center;justify-content:center">' + (theme.img ? 'Choose a different picture' : 'Choose a picture') + '</label>' +
+      (ui.themeMsg ? '<p class="say" role="status">' + esc(ui.themeMsg) + '</p>' : '') +
+      '<p class="note">Appearance is saved on this phone and is not part of your backup.</p></div>';
   }
   /* ---------- groceries ---------- */
   function gTotal(f) { var t = 0; (f.items || []).forEach(function (it) { var p = parseAmt(it.p); if (p > 0) t += p; }); return Math.round(t * 100) / 100; }
@@ -569,7 +707,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     var tripRows = trips.slice(0, 10).map(function (e) {
       var inner = '<span class="t"><b>' + esc(e.reason || 'Groceries') + '</b><span class="muted small">' + dateLabel(e.date) + ' · ' + esc(accName(e.account)) + ' · ' + (e.items ? e.items.length + ' item' + (e.items.length === 1 ? '' : 's') : 'no items listed') + '</span></span><span class="a num neg">−' + fmt(e.amount) + '</span>';
       var out = '<button class="row" data-act="grOpen" data-id="' + e.id + '" aria-expanded="' + (ui.grOpen === e.id) + '">' + inner + '</button>';
-      if (ui.grOpen === e.id) out += '<div class="rowact" style="display:block">' + (itemLines(e) || '<div class="small muted">No items were listed for this trip.</div>') + '</div>';
+      if (ui.grOpen === e.id) out += '<div class="rowact" style="display:block">' + (itemLines(e) || '<div class="small muted">No items were listed for this trip.</div>') + '<button class="btn2 btn-sm" data-act="editEntry" data-id="' + e.id + '" style="margin-top:8px">Edit this trip</button></div>';
       return out;
     }).join('');
     return head +
@@ -851,6 +989,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<div class="card stack" style="gap:10px"><h2>Pay and entries</h2><button class="btn" data-act="openPay">Log a pay day</button><button class="btn2" data-act="tab" data-v="cuts">See pay cuts</button><button class="btn2" data-act="tab" data-v="history">See every entry</button></div>' +
       '<div class="card stack" style="gap:10px"><h2>Groceries</h2><p class="note">See which grocery items cost you the most. Log a trip and list what you bought.</p><button class="btn2" data-act="openGroceries">Open groceries</button></div>' +
       '<div class="card stack" style="gap:10px"><h2>Currency converter</h2><p class="note">Turn prices in NZD, AUD, USD and more into tala using recent market rates. To record a purchase in another currency, use Log money, then Spent.</p><button class="btn2" data-act="openConv">Open the converter</button></div>' +
+      themeCard() +
       '<div class="card stack" style="gap:10px"><h2>Back up your data</h2><p class="note">If you clear this browser\'s website data or lose the phone, the entries are gone. Copy a backup now and then, and keep it in Notes or a message to yourself.</p>' +
       '<button class="btn" data-act="copyBackup">Copy backup</button><button class="btn2" data-act="dlBackup">Save backup as a file</button>' +
       (ui.showBackup ? '<textarea id="backup-text" class="inp" readonly aria-label="Backup text">' + esc(ui.backup) + '</textarea>' : '<button class="linkbtn" data-act="showBackup">Show backup text</button>') + '</div>' +
@@ -889,17 +1028,17 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
         '<label class="sr" for="pc-a-' + i + '">Amount</label><input id="pc-a-' + i + '" class="inp cut-amt" inputmode="decimal" placeholder="' + esc(c.hint || '0.00') + '" value="' + esc(c.amount) + '">' +
         '<button class="icon-btn" data-act="rmCut" data-id="' + i + '" aria-label="Remove this cut">' + svg(ICON.x, 18) + '</button></div>';
     }).join('');
-    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="Log a pay day"><div class="wrap">' +
-      '<div class="sheet-h"><h1>Log money</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' +
-      segBar('pay') +
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + (f.editId ? 'Edit pay day' : 'Log a pay day') + '"><div class="wrap">' +
+      '<div class="sheet-h"><h1>' + (f.editId ? 'Edit pay day' : 'Log money') + '</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' +
+      (f.editId ? '' : segBar('pay')) +
       '<label class="lbl" for="p-gross">Pay before anything is taken out</label><div class="amt"><span>WST</span><input id="p-gross" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.gross) + '"></div>' +
-      '<div class="lbl">Taken out this time</div>' + (lp ? '<p class="note" style="margin:-4px 0 2px">The grey numbers are what was taken out last pay day.</p>' : '') + rows +
+      '<div class="lbl">Taken out this time</div>' + (lp && !f.editId ? '<p class="note" style="margin:-4px 0 2px">The grey numbers are what was taken out last pay day.</p>' : '') + rows +
       '<button class="linkbtn" data-act="addCut" style="margin-top:6px">+ Add another cut</button>' +
       '<div class="lbl">Paid into</div><div class="achips">' + accs + '</div>' +
       '<label class="lbl" for="f-date">Pay date</label><input id="f-date" class="inp" type="date" value="' + esc(f.date) + '">' +
       '<div class="card" style="display:flex;justify-content:space-between;align-items:center;margin-top:18px"><span class="muted">Lands in your account</span><span id="p-net" class="num pos" style="font-size:22px">' + netText(f) + '</span></div>' +
       (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
-      '<div class="save"><button class="btn" data-act="savePay">Save pay day</button></div></div></div>';
+      '<div class="save"><button class="btn" data-act="savePay">' + (f.editId ? 'Save changes' : 'Save pay day') + '</button></div></div></div>';
   }
   function tabsHTML() {
     function t(v, label, icon) { return '<button class="tab" data-act="tab" data-v="' + v + '"' + ((view === v || (v === 'more' && (view === 'cuts' || view === 'convert')) || (v === 'home' && view === 'history')) ? ' aria-current="page"' : '') + '>' + svg(icon) + '<span>' + label + '</span></button>'; }
@@ -924,9 +1063,9 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     }).join('');
     var cats = CATS.map(function (c) { return '<button class="chip" data-act="fcat" data-v="' + c + '" aria-pressed="' + (f.cat === c) + '">' + c + '</button>'; }).join('');
     var label = isSp ? 'Which account did it come from?' : isDe ? 'Which account did it go into?' : 'Move money out of';
-    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="Log money"><div class="wrap">' +
-      '<div class="sheet-h"><h1>Log money</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' +
-      segBar(f.type) +
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + (f.editId ? 'Edit entry' : 'Log money') + '"><div class="wrap">' +
+      '<div class="sheet-h"><h1>' + (f.editId ? 'Edit entry' : 'Log money') + '</h1><button class="icon-btn" data-act="closeSheet" aria-label="Close">' + svg(ICON.x) + '</button></div>' +
+      (f.editId ? '<p class="note">To change what kind of entry this is, delete it and log it again.</p>' : segBar(f.type)) +
       (isSp ? fxChips(f) : '') +
       '<label class="lbl" for="f-amount">' + (isSp && f.fcur ? 'Price in ' + esc(effCode(f) || 'that currency') : 'How much?') + '</label><div class="amt"><span>' + (isSp && f.fcur ? esc(effCode(f) || '···') : 'WST') + '</span><input id="f-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.amount) + '"></div>' +
       (isSp ? fxBlock(f) : '') +
@@ -938,7 +1077,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       (isDe ? '<label class="lbl" for="f-reason">Where did it come from?</label><input id="f-reason" class="inp" placeholder="e.g. pay, gift, paid back by someone" value="' + esc(f.reason) + '">' : '') +
       '<label class="lbl" for="f-date">Date</label><input id="f-date" class="inp" type="date" value="' + esc(f.date) + '">' +
       (f.err ? '<p class="err" role="alert">' + esc(f.err) + '</p>' : '') +
-      '<div class="save"><button class="btn" data-act="saveEntry">Save entry</button></div></div></div>';
+      '<div class="save"><button class="btn" data-act="saveEntry">' + (f.editId ? 'Save changes' : 'Save entry') + '</button></div></div></div>';
   }
 
   function render() {
@@ -1146,6 +1285,11 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
         var netv = Math.round((g - tot) * 100) / 100;
         if (!(netv > 0)) { form.err = 'The cuts add up to more than your pay.'; render(); return; }
         if (!form.date) { form.err = 'Pick a date.'; render(); return; }
+        var exPay = form.editId ? db.entries.filter(function (x) { return x.id === form.editId; })[0] : null;
+        if (exPay) {
+          exPay.amount = netv; exPay.gross = g; exPay.cuts = cuts; exPay.account = form.account; exPay.date = form.date;
+          save(); form = null; showToast('Changes saved'); return;
+        }
         db.entries.push({ id: uid(), t: Date.now(), type: 'pay', amount: netv, gross: g, cuts: cuts, account: form.account, date: form.date, reason: 'Pay' });
         save(); form = null; showToast('Pay day saved'); return;
       }
@@ -1153,6 +1297,10 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       case 'ftype': { var keepAcc = form.account, keepDate = form.date; form = newForm(v); form.account = keepAcc; form.date = keepDate; render(); return; }
       case 'facc': form.account = v; render(); return;
       case 'fcat': form.cat = v; render(); return;
+      case 'thPreset': theme.accent = v; saveTheme(); applyTheme(); render(); return;
+      case 'thReset': theme.accent = ''; saveTheme(); applyTheme(); render(); return;
+      case 'thMode': theme.mode = v; saveTheme(); applyTheme(); render(); return;
+      case 'thRemoveImg': theme.img = ''; ui.themeMsg = ''; saveTheme(); applyTheme(); render(); return;
       case 'addItem': form.items.push({ n: '', p: '' }); render(); var ni = document.getElementById('g-n-' + (form.items.length - 1)); if (ni) ni.focus(); return;
       case 'rmItem': form.items.splice(parseInt(id, 10), 1); if (!form.items.length) form.items.push({ n: '', p: '' }); render(); return;
       case 'gUseTotal': { var gt0 = gTotal(form); if (gt0 > 0) { form.amount = gt0.toFixed(2); render(); } return; }
@@ -1195,17 +1343,38 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
         if (gItems && gSum > amt + 0.004) { form.err = 'Your items add up to WST ' + fmt(gSum) + ', which is more than the amount (WST ' + fmt(amt) + '). Fix an item, or tap Use this as the amount.'; render(); return; }
         if (!form.date) { form.err = 'Pick a date.'; render(); return; }
         if (form.type === 'spend' && form.cat === 'Credit' && form.owed && !form.who.trim()) { form.err = 'Type who the credit was for to add it to Owed.'; render(); return; }
-        var e = { id: uid(), t: Date.now(), type: form.type, amount: amt, account: form.account, date: form.date };
+        var exEnt = form.editId ? db.entries.filter(function (x) { return x.id === form.editId; })[0] : null;
+        if (form.editId && !exEnt) { form = null; render(); return; }
+        var wantDebt = form.type === 'spend' && form.cat === 'Credit' && form.owed && form.who.trim();
+        var oldDebt = exEnt && exEnt.debtId ? db.debts.filter(function (d) { return d.id === exEnt.debtId; })[0] : null;
+        if (oldDebt) {
+          var paidSum = 0; (oldDebt.paid || []).forEach(function (p) { paidSum += p.amount; });
+          if (wantDebt && amt < paidSum - 0.004) { form.err = 'They have already paid back ' + fmt(paidSum) + ' in Owed, so the amount cannot be lower than that.'; render(); return; }
+          if (!wantDebt && paidSum > 0) { form.err = 'Payments are already recorded for this in Owed. Keep Add to Owed ticked, or delete the debt there first.'; render(); return; }
+        }
+        var e = exEnt || { id: uid(), t: Date.now(), type: form.type };
+        e.amount = amt; e.account = form.account; e.date = form.date;
+        if (exEnt) { delete e.fx; delete e.items; delete e.who; delete e.cat; delete e.reason; delete e.to; }
         if (fxInfo) e.fx = fxInfo;
         if (gItems && form.type === 'spend') e.items = gItems;
         if (form.type === 'transfer') e.to = form.account === 'cheque' ? 'savings' : 'cheque';
         if (form.type === 'spend') { e.cat = form.cat; e.reason = form.reason.trim(); if (form.cat === 'Credit') e.who = form.who.trim(); }
         if (form.type === 'deposit') e.reason = form.reason.trim();
-        if (form.type === 'spend' && form.cat === 'Credit' && form.owed && form.who.trim()) {
-          var od = { id: uid(), name: form.who.trim(), amount: amt, date: form.date, due: '', note: 'Phone credit', source: 'credit', entryId: e.id, paid: [] };
-          db.debts.push(od); e.debtId = od.id;
+        if (wantDebt) {
+          if (oldDebt) { oldDebt.name = form.who.trim(); oldDebt.amount = amt; oldDebt.date = form.date; }
+          else { var od = { id: uid(), name: form.who.trim(), amount: amt, date: form.date, due: '', note: 'Phone credit', source: 'credit', entryId: e.id, paid: [] }; db.debts.push(od); e.debtId = od.id; }
+        } else if (oldDebt) { db.debts = db.debts.filter(function (d) { return d !== oldDebt; }); delete e.debtId; }
+        if (!exEnt) db.entries.push(e);
+        save(); form = null; showToast(exEnt ? 'Changes saved' : 'Saved'); return;
+      }
+      case 'order': prefs.order = v; savePrefs(); render(); return;
+      case 'editEntry': {
+        var ee = db.entries.filter(function (x) { return x.id === id; })[0];
+        if (ee && canEdit(ee)) {
+          form = formFromEntry(ee); ui.confirm = null; render();
+          if (form.fcur && form.fcur !== 'OTHER') getRate(form.fcur); else if (form.fcur === 'OTHER') getRate(effCode(form));
         }
-        db.entries.push(e); save(); form = null; showToast('Saved'); return;
+        return;
       }
       case 'toggleRow': openRow = openRow === id ? null : id; ui.confirm = null; render(); return;
       case 'askDelete': ui.confirm = 'del:' + id; render(); return;
@@ -1270,6 +1439,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   });
   document.addEventListener('input', function (ev) {
     var el = ev.target, id = el.id;
+    if (id === 'th-color') { theme.accent = el.value; applyTheme(); updateThemeNote(); return; }
+    if (id === 'th-vis') { theme.vis = parseInt(el.value, 10) || 35; applyTheme(); var vl = document.getElementById('th-vis-l'); if (vl) vl.textContent = theme.vis + '%'; return; }
     if (form) {
       if (id === 'f-amount') form.amount = el.value;
       else if (id === 'f-reason') form.reason = el.value;
@@ -1305,6 +1476,18 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   });
   document.addEventListener('change', function (ev) {
     var el = ev.target;
+    if (el.id === 'th-color' || el.id === 'th-vis') { saveTheme(); render(); return; }
+    if (el.id === 'th-img' && el.files && el.files[0]) {
+      var before = theme.img;
+      ui.themeMsg = 'Getting your picture ready…'; render();
+      shrinkImage(el.files[0], function (data) {
+        if (!data) { ui.themeMsg = 'That file could not be used as a picture. Try a JPG or PNG photo.'; render(); return; }
+        theme.img = data;
+        if (!saveTheme()) { theme.img = before; ui.themeMsg = 'This phone has no room to keep that picture. Try a smaller one.'; render(); return; }
+        ui.themeMsg = ''; applyTheme(); render();
+      });
+      return;
+    }
     if (el.id === 'f-owed' && form) { form.owed = el.checked; return; }
     if (el.id === 'c-from' || el.id === 'c-to') { ui[el.id === 'c-from' ? 'from' : 'to'] = el.value; render(); return; }
     if (el.id === 'imp-file' && el.files && el.files[0]) {
@@ -1315,6 +1498,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   });
 
   db = load();
+  applyTheme();
+  if (window.matchMedia) { try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { applyTheme(); render(); }); } catch (e) {} }
   render();
 })();
 </script>
