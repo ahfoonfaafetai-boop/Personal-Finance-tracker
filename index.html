@@ -103,9 +103,10 @@ button{font-family:inherit}
 
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--surface);border-top:1px solid var(--line);
   padding:6px max(8px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
-.tabs-in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
-.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;background:none;border:0;color:var(--muted);font:600 11px var(--font-body);cursor:pointer}
+.tabs-in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;background:none;border:0;color:var(--muted);font:600 10px var(--font-body);cursor:pointer;padding:0 1px}
 .tab[aria-current="page"]{color:var(--accent)}
+.tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fabwrap{position:fixed;left:0;right:0;z-index:4;bottom:calc(72px + env(safe-area-inset-bottom,0px));
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   display:flex;justify-content:center;pointer-events:none}
@@ -200,6 +201,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     bars: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
     people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.2.6 3.5 2.4 3.5 5.5"/>',
+    game: '<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".7"/><circle cx="17.5" cy="13.5" r=".7"/>',
     phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     left: '<path d="M15 5l-7 7 7 7"/>',
@@ -235,7 +237,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   function accName(id) { var a = db.accounts.filter(function (x) { return x.id === id; })[0]; return a ? a.name : id; }
 
   /* ---------- storage ---------- */
-  function load() { try { var s = localStorage.getItem(KEY); if (s) { var o = JSON.parse(s); if (o && o.accounts && o.entries) { if (!o.debts) o.debts = []; if (!o.subs) o.subs = []; return o; } } } catch (e) {} return null; }
+  function load() { try { var s = localStorage.getItem(KEY); if (s) { var o = JSON.parse(s); if (o && o.accounts && o.entries) { if (!o.debts) o.debts = []; if (!o.subs) o.subs = []; o.fund = normFund(o.fund, 200); return o; } } } catch (e) {} return null; }
   function save() {
     try { if (db) localStorage.setItem(KEY, JSON.stringify(db)); else localStorage.removeItem(KEY); storageOk = true; }
     catch (e) { storageOk = false; }
@@ -255,6 +257,23 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     });
     return Math.round(b * 100) / 100;
   }
+  function normFund(f, dflt) {
+    var out = { opening: dflt, moves: [], name: 'Fund' };
+    if (f && typeof f.name === 'string' && f.name.trim()) out.name = f.name.trim().slice(0, 14);
+    if (f && typeof f.opening === 'number' && isFinite(f.opening)) out.opening = f.opening;
+    if (f && Array.isArray(f.moves)) f.moves.forEach(function (m, i) {
+      if (m && typeof m.amount === 'number' && isFinite(m.amount) && /^\d{4}-\d{2}-\d{2}$/.test(m.date || '')) out.moves.push({ id: String(m.id || uid() + i), t: typeof m.t === 'number' ? m.t : i, date: m.date, amount: m.amount, note: String(m.note || '').slice(0, 80) });
+    });
+    return out;
+  }
+  function fundBal() {
+    var b = db.fund.opening;
+    db.fund.moves.forEach(function (m) { b += m.amount; });
+    db.entries.forEach(function (e) { if (e.type === 'spend' && e.fund) b -= e.amount; });
+    return Math.round(b * 100) / 100;
+  }
+  function fundName() { return (db.fund && db.fund.name) || 'Fund'; }
+  function spendBal(id) { return Math.round((bal(id) - (id === 'cheque' ? fundBal() : 0)) * 100) / 100; }
   function cutsTotal(e) { var t = 0; (e.cuts || []).forEach(function (c) { t += c.amount; }); return Math.round(t * 100) / 100; }
   function lastPay() { return sorted().filter(function (e) { return e.type === 'pay'; })[0]; }
   function sorted() {
@@ -287,7 +306,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   }
   function entryMeta(e) {
     var d = dateLabel(e.date);
-    if (e.type === 'spend') return (e.cat === 'Credit' && e.who ? 'Credit for ' + e.who : (e.cat || 'Other')) + ' · ' + accName(e.account) + ' · ' + d + (e.fx ? ' · paid ' + e.fx.cur + ' ' + fmt(e.fx.amt) : '') + (e.items && e.items.length ? ' · ' + e.items.length + ' item' + (e.items.length === 1 ? '' : 's') : '');
+    if (e.type === 'spend') return (e.cat === 'Credit' && e.who ? 'Credit for ' + e.who : (e.cat || 'Other')) + ' · ' + accName(e.account) + ' · ' + d + (e.fx ? ' · paid ' + e.fx.cur + ' ' + fmt(e.fx.amt) : '') + (e.items && e.items.length ? ' · ' + e.items.length + ' item' + (e.items.length === 1 ? '' : 's') : '') + (e.fund ? ' · ' + fundName() : '');
     if (e.type === 'transfer') return 'Transfer · ' + d;
     if (e.type === 'pay') return 'Pay · ' + accName(e.account) + ' · ' + d;
     if (e.type === 'lend') return 'Lent · ' + accName(e.account) + ' · ' + d;
@@ -341,7 +360,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   function homeHTML() {
     var now = todayStr(), s = stats(now.slice(0, 7)), total = 0, d = new Date();
     var cards = db.accounts.map(function (a) {
-      var b = bal(a.id); total += b;
+      var b = spendBal(a.id); total += b;
       return '<div class="card acc"><div class="acc-h"><span class="dot" style="background:' + (a.id === 'cheque' ? 'var(--accent)' : 'var(--gold)') + '"></span><span class="muted">' + esc(a.name) + '</span></div><div class="num acc-n">' + money(b) + '</div></div>';
     }).join('');
     var recent = sorted().slice(0, 5).map(function (e) { return rowHTML(e, false); }).join('');
@@ -449,7 +468,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   }
   function srcChips(sel) {
     var chips = db.accounts.map(function (a) {
-      return '<button class="achip" data-act="fsrc" data-v="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+      return '<button class="achip" data-act="fsrc" data-v="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(spendBal(a.id)) + '</span></button>';
     });
     chips.push('<button class="achip" data-act="fsrc" data-v="cash" aria-pressed="' + (sel === 'cash') + '"><b>Cash</b><span class="muted small">No account changes</span></button>');
     return '<div class="achips">' + chips.join('') + '</div>';
@@ -540,7 +559,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     f.editId = e.id; f.account = e.account; f.date = e.date; f.amount = String(e.amount);
     if (e.type === 'pay') { f.gross = String(e.gross || e.amount); f.cuts = (e.cuts || []).map(function (c) { return { name: c.name, amount: String(c.amount), hint: '' }; }); }
     if (e.type === 'spend') {
-      f.reason = e.reason || ''; f.cat = e.cat || 'Other'; f.who = e.who || ''; f.owed = !!e.debtId;
+      f.reason = e.reason || ''; f.cat = e.cat || 'Other'; f.who = e.who || ''; f.owed = !!e.debtId; f.fund = !!e.fund;
       if (e.items) f.items = e.items.map(function (it) { return { n: it.n, p: String(it.p) }; });
       if (e.fx) { f.amount = String(e.fx.amt); f.fwst = String(e.amount); if (FXCURS.indexOf(e.fx.cur) >= 0) f.fcur = e.fx.cur; else { f.fcur = 'OTHER'; f.fother = e.fx.cur; } }
     }
@@ -925,7 +944,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     var f = form;
     function cy(v, l) { return '<button class="chip" data-act="scyc" data-v="' + v + '" aria-pressed="' + (f.cycle === v) + '">' + l + '</button>'; }
     var accs = db.accounts.map(function (a) {
-      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(spendBal(a.id)) + '</span></button>';
     }).join('');
     return sheetShell('Add a subscription',
       '<label class="lbl" for="s-name" style="margin-top:8px">What is it called?</label><input id="s-name" class="inp" placeholder="e.g. Netflix, gym" autocomplete="off" value="' + esc(f.name) + '">' +
@@ -976,7 +995,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   }
   function moreHTML() {
     var fix = db.accounts.map(function (a) {
-      return '<div><label class="lbl" for="fix-' + a.id + '" style="margin:10px 0 6px">' + esc(a.name) + ' (now ' + money(bal(a.id)) + ')</label><div class="field-row"><input id="fix-' + a.id + '" class="inp" inputmode="decimal" placeholder="What it really has" value="' + esc(ui.fix[a.id] || '') + '"><button class="btn2 btn-sm" data-act="setBalance" data-id="' + a.id + '">Set</button></div></div>';
+      return '<div><label class="lbl" for="fix-' + a.id + '" style="margin:10px 0 6px">' + esc(a.name) + ' (now ' + money(bal(a.id)) + (a.id === 'cheque' && fundBal() !== 0 ? ', counting the fund' : '') + ')</label><div class="field-row"><input id="fix-' + a.id + '" class="inp" inputmode="decimal" placeholder="What it really has" value="' + esc(ui.fix[a.id] || '') + '"><button class="btn2 btn-sm" data-act="setBalance" data-id="' + a.id + '">Set</button></div></div>';
     }).join('');
     var restoreBlock = ui.confirm === 'restore'
       ? '<div class="rowact" style="border:0"><span class="small">This replaces everything on this phone with the backup.</span><button class="btn btn-sm btn-danger" data-act="doRestore">Yes, restore</button><button class="btn2 btn-sm" data-act="keep">Cancel</button></div>'
@@ -999,8 +1018,48 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<div class="card stack" style="gap:4px"><h2>Fix a balance</h2><p class="note">If an account does not match your real balance, type the real amount. The app adds a balance fix entry for the difference.</p>' + fix + '</div>' +
       '<div class="card stack" style="gap:10px"><h2>Start again</h2>' + eraseBlock + '</div></div>';
   }
+  function fundHTML() {
+    var fb = fundBal(), ff = ui.fundForm;
+    var items = db.fund.moves.map(function (m) { return { k: 'm', m: m, date: m.date, t: m.t || 0 }; })
+      .concat(db.entries.filter(function (e) { return e.type === 'spend' && e.fund; }).map(function (e) { return { k: 'e', e: e, date: e.date, t: e.t || 0 }; }));
+    items.sort(function (a, b) { return b.date.localeCompare(a.date) || (b.t - a.t); });
+    items = ordered(items);
+    var rows = items.map(function (it) {
+      if (it.k === 'e') return rowHTML(it.e, true);
+      var m = it.m, pos = m.amount > 0, rid = 'f' + m.id;
+      var title = m.note || (pos ? 'Added to the fund' : 'Taken out of the fund');
+      var out = '<button class="row" data-act="toggleRow" data-id="' + rid + '" aria-expanded="' + (openRow === rid) + '"><span class="t"><b>' + esc(title) + '</b><span class="muted small">' + (pos ? 'Added' : 'Taken out') + ' · ' + dateLabel(m.date) + '</span></span><span class="a num ' + (pos ? 'pos' : 'neg') + '">' + (pos ? '+' : '−') + fmt(Math.abs(m.amount)) + '</span></button>';
+      if (openRow === rid) {
+        out += ui.confirm === 'fdel:' + m.id
+          ? '<div class="rowact"><span class="small">Delete this? The fund balance changes back.</span><button class="btn btn-sm btn-danger" data-act="doFundDel" data-id="' + m.id + '">Yes, delete</button><button class="btn2 btn-sm" data-act="keep">Keep it</button></div>'
+          : '<div class="rowact"><button class="btn2 btn-sm danger" data-act="askFundDel" data-id="' + m.id + '">Delete</button></div>';
+      }
+      return out;
+    }).join('');
+    var titles = { in: 'Add to the fund', out: 'Take out of the fund', fix: 'Correct the balance', name: 'Rename this fund' };
+    var formCard = '';
+    if (ff) {
+      formCard = '<div class="card stack" style="gap:6px"><h2>' + titles[ff.mode] + '</h2>' +
+        (ff.mode === 'name' ? '<p class="note">Pick any name, like Holiday or Rainy day. It shows on the tab bar.</p><label class="lbl" for="ff-name">Name</label><input id="ff-name" class="inp" maxlength="14" placeholder="Fund" value="' + esc(ff.name) + '">' : '') +
+        (ff.mode === 'name' ? '' : ff.mode === 'in' ? '<p class="note">This only sets money aside. Your Cheque account does not change.</p>' : ff.mode === 'out' ? '<p class="note">This releases money back to your regular balance.</p>' : '<p class="note">Type what the fund really has. The app records the difference.</p>') +
+        (ff.mode === 'name' ? '' : '<label class="lbl" for="ff-amount" style="margin-top:4px">' + (ff.mode === 'fix' ? 'What the fund should show' : 'How much?') + '</label><div class="amt"><span>WST</span><input id="ff-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(ff.amount) + '"></div>') +
+        (ff.mode === 'fix' || ff.mode === 'name' ? '' : '<label class="lbl" for="ff-note">Note (optional)</label><input id="ff-note" class="inp" placeholder="e.g. from pay, birthday money" value="' + esc(ff.note) + '">') +
+        (ff.mode === 'name' ? '' : '<label class="lbl" for="ff-date">Date</label><input id="ff-date" class="inp" type="date" value="' + esc(ff.date) + '">') +
+        (ff.err ? '<p class="err" role="alert">' + esc(ff.err) + '</p>' : '') +
+        '<div class="field-row" style="margin-top:10px"><button class="btn" data-act="fundSave" style="flex:1">Save</button><button class="btn2" data-act="fundCancel" style="flex:none;width:auto;padding-left:22px;padding-right:22px">Cancel</button></div></div>';
+    }
+    return '<div class="stack"><div><div class="eyebrow">Set aside in your Cheque account</div><h1>' + esc(fundName()) + '</h1></div>' +
+      (ui.msg ? '<p class="say" role="status">' + esc(ui.msg) + '</p>' : '') +
+      '<div class="card stack" style="gap:6px"><div class="eyebrow">In the fund right now</div><div class="total"><span class="cur">WST</span><span class="big">' + money(fb) + '</span></div><p class="note">This money is left out of the balances on Home.</p><button class="linkbtn" data-act="fundOpen" data-v="name" style="align-self:flex-start">Rename</button></div>' +
+      '<div class="grid2"><button class="btn" data-act="fundOpen" data-v="in">Add money</button><button class="btn2" data-act="fundOpen" data-v="out">Take money out</button></div>' +
+      '<button class="btn2" data-act="fundSpend">Spend from the fund</button>' +
+      formCard +
+      '<div><div class="sec-h"><h2>Activity</h2><button class="linkbtn" data-act="fundOpen" data-v="fix">Correct balance</button></div>' +
+      (items.length ? orderChips() : '') + (rows || '<p class="empty">Nothing yet. Purchases you mark as Fund, and money you add or take out, show up here.</p>') +
+      '<p class="note" style="margin-top:10px">The fund started at WST ' + fmt(db.fund.opening) + '.</p></div></div>';
+  }
   function newForm(type) {
-    var f = { type: type, account: 'cheque', amount: '', reason: '', cat: 'Food', who: '', date: todayStr(), err: '', gross: '', cuts: [], owed: false, fcur: '', fother: '', fwst: '', frate: '', manual: false, items: null };
+    var f = { type: type, account: 'cheque', amount: '', reason: '', cat: 'Food', who: '', date: todayStr(), err: '', gross: '', cuts: [], owed: false, fcur: '', fother: '', fwst: '', frate: '', manual: false, items: null, fund: false };
     if (type === 'pay') {
       var lp = lastPay();
       if (lp && lp.cuts && lp.cuts.length) f.cuts = lp.cuts.map(function (c) { return { name: c.name, amount: '', hint: fmt(c.amount) }; });
@@ -1021,7 +1080,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   function paySheetHTML() {
     var f = form, lp = lastPay();
     var accs = db.accounts.map(function (a) {
-      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(spendBal(a.id)) + '</span></button>';
     }).join('');
     var rows = f.cuts.map(function (c, i) {
       return '<div class="cutrow"><label class="sr" for="pc-n-' + i + '">Name of cut</label><input id="pc-n-' + i + '" class="inp" placeholder="Name of cut" value="' + esc(c.name) + '">' +
@@ -1042,7 +1101,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   }
   function tabsHTML() {
     function t(v, label, icon) { return '<button class="tab" data-act="tab" data-v="' + v + '"' + ((view === v || (v === 'more' && (view === 'cuts' || view === 'convert')) || (v === 'home' && view === 'history')) ? ' aria-current="page"' : '') + '>' + svg(icon) + '<span>' + label + '</span></button>'; }
-    return '<nav class="tabs" aria-label="Main"><div class="tabs-in">' + t('home', 'Home', ICON.home) + t('reports', 'Reports', ICON.bars) + t('subs', 'Subs', ICON.repeat) + t('owed', 'Owed', ICON.people) + t('credit', 'Credit', ICON.phone) +
+    return '<nav class="tabs" aria-label="Main"><div class="tabs-in">' + t('home', 'Home', ICON.home) + t('reports', 'Reports', ICON.bars) + t('subs', 'Subs', ICON.repeat) + t('owed', 'Owed', ICON.people) + t('credit', 'Credit', ICON.phone) + t('fund', fundName(), ICON.game) +
       t('more', 'More', '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>') + '</div></nav>';
   }
   function fabHTML() {
@@ -1059,7 +1118,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     var other = f.account === 'cheque' ? 'savings' : 'cheque';
     function seg(v, label) { return '<button data-act="ftype" data-v="' + v + '" data-v2="' + v + '" aria-pressed="' + (f.type === v) + '">' + label + '</button>'; }
     var accs = db.accounts.map(function (a) {
-      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(bal(a.id)) + '</span></button>';
+      return '<button class="achip" data-act="facc" data-v="' + a.id + '" aria-pressed="' + (f.account === a.id) + '"><b>' + esc(a.name) + '</b><span class="muted small">Balance ' + money(spendBal(a.id)) + '</span></button>';
     }).join('');
     var cats = CATS.map(function (c) { return '<button class="chip" data-act="fcat" data-v="' + c + '" aria-pressed="' + (f.cat === c) + '">' + c + '</button>'; }).join('');
     var label = isSp ? 'Which account did it come from?' : isDe ? 'Which account did it go into?' : 'Move money out of';
@@ -1070,6 +1129,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<label class="lbl" for="f-amount">' + (isSp && f.fcur ? 'Price in ' + esc(effCode(f) || 'that currency') : 'How much?') + '</label><div class="amt"><span>' + (isSp && f.fcur ? esc(effCode(f) || '···') : 'WST') + '</span><input id="f-amount" class="amt-in" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.amount) + '"></div>' +
       (isSp ? fxBlock(f) : '') +
       '<div class="lbl">' + label + '</div><div class="achips">' + accs + '</div>' +
+      (isSp && f.account === 'cheque' ? '<div class="lbl">Which money is it from?</div><div class="achips"><button class="achip" data-act="ffund" data-v="0" aria-pressed="' + (!f.fund) + '"><b>Regular money</b><span class="muted small">Left ' + money(spendBal('cheque')) + '</span></button><button class="achip" data-act="ffund" data-v="1" aria-pressed="' + (!!f.fund) + '"><b>' + esc(fundName()) + '</b><span class="muted small">Left ' + money(fundBal()) + '</span></button></div>' : '') +
       (isTr ? '<p class="into muted">Moves into <strong style="color:var(--fg)">' + esc(accName(other)) + '</strong></p>' : '') +
       (isSp ? '<label class="lbl" for="f-reason">Why did you take it out?</label><input id="f-reason" class="inp" placeholder="e.g. groceries, fuel, lunch" value="' + esc(f.reason) + '"><div class="chips" role="group" aria-label="Reason">' + cats + '</div>' : '') +
       (isSp && f.cat === 'Groceries' ? itemsBlock(f) : '') +
@@ -1084,7 +1144,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     var root = document.getElementById('app');
     var sh = document.querySelector('.sheet'), st = sh ? sh.scrollTop : 0;
     if (!db) { root.innerHTML = setupHTML(); return; }
-    var body = view === 'home' ? homeHTML() : view === 'history' ? historyHTML() : view === 'reports' ? reportsHTML() : view === 'cuts' ? cutsHTML() : view === 'owed' ? owedHTML() : view === 'credit' ? creditHTML() : view === 'subs' ? subsHTML() : view === 'convert' ? convertHTML() : moreHTML();
+    var body = view === 'home' ? homeHTML() : view === 'history' ? historyHTML() : view === 'reports' ? reportsHTML() : view === 'cuts' ? cutsHTML() : view === 'owed' ? owedHTML() : view === 'credit' ? creditHTML() : view === 'subs' ? subsHTML() : view === 'convert' ? convertHTML() : view === 'fund' ? fundHTML() : moreHTML();
     var showFab = !form && (view === 'home' || view === 'owed' || view === 'credit' || (view === 'subs' && !openSub) || (view === 'reports' && ui.repMode === 'groceries'));
     root.innerHTML = bannerHTML() + (view === 'home' ? renewalCheck() : '') + body + tabsHTML() + (showFab ? fabHTML() : '') + (form ? sheetHTML() : '') + (toast ? '<div class="toast" role="status">' + esc(toast) + '</div>' : '');
     var ns = document.querySelector('.sheet'); if (ns && st) ns.scrollTop = st;
@@ -1097,7 +1157,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
 
   /* ---------- data actions ---------- */
   function newDb(ch, sv) {
-    return { v: 1, demo: false, accounts: [{ id: 'cheque', name: 'Cheque', opening: ch }, { id: 'savings', name: 'Savings', opening: sv }], entries: [], debts: [], subs: [] };
+    return { v: 1, demo: false, accounts: [{ id: 'cheque', name: 'Cheque', opening: ch }, { id: 'savings', name: 'Savings', opening: sv }], entries: [], debts: [], subs: [], fund: { opening: 0, moves: [] } };
   }
   function makeDemo() {
     var d = newDb(800, 3200); d.demo = true;
@@ -1121,6 +1181,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     add('spend', 36, 60, 'cheque', { cat: 'Transport', reason: 'Fuel' });
     add('pay', 38, 1750, 'cheque', { reason: 'Fortnight pay', gross: 2139.1, cuts: [{ name: 'Government tax', amount: 214 }, { name: 'NPF contribution', amount: 140 }, { name: 'Social club', amount: 35.1 }] });
     add('spend', 40, 90, 'cheque', { cat: 'Bills', reason: 'Power bill' });
+    add('spend', 4, 39.9, 'cheque', { cat: 'Other', reason: 'New game', fund: true });
+    d.fund = { opening: 150, moves: [{ id: 'fm1', t: 1, date: daysAgo(12), amount: 50, note: 'Set aside from pay' }] };
     d.debts = [
       { id: 'dm1', name: 'Malia', amount: 200, date: daysAgo(21), due: daysAgo(5), note: '', source: 'manual', paid: [] },
       { id: 'dm2', name: 'Sione', amount: 150, date: daysAgo(8), due: '', note: 'Fuel money', source: 'manual', paid: [{ id: 'dp1', date: daysAgo(3), amount: 50 }] },
@@ -1152,6 +1214,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       var c = { id: String(e.id || uid() + j), t: typeof e.t === 'number' ? e.t : j, type: e.type, amount: e.amount, account: e.account, date: e.date };
       if (e.to) c.to = e.to; if (e.cat) c.cat = String(e.cat).slice(0, 40); if (e.reason) c.reason = String(e.reason).slice(0, 200); if (e.who) c.who = String(e.who).slice(0, 80);
       if (e.debtId) c.debtId = String(e.debtId);
+      if (e.fund === true && e.type === 'spend' && e.account === 'cheque') c.fund = true;
       if (Array.isArray(e.items)) { var its = e.items.filter(function (it) { return it && typeof it.n === 'string' && typeof it.p === 'number' && it.p >= 0; }).slice(0, 300).map(function (it) { return { n: it.n.slice(0, 60), p: it.p }; }); if (its.length) c.items = its; }
       if (e.fx && typeof e.fx.amt === 'number' && typeof e.fx.rate === 'number' && /^[A-Z]{3}$/.test(String(e.fx.cur))) c.fx = { cur: e.fx.cur, amt: e.fx.amt, rate: e.fx.rate };
       if (typeof e.gross === 'number') c.gross = e.gross;
@@ -1181,15 +1244,15 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
         uses: (Array.isArray(s.uses) ? s.uses : []).filter(function (u) { return typeof u === 'string' && dateOk.test(u); }).slice(0, 5000)
       });
     });
-    return { v: 1, demo: false, accounts: accs, entries: ents, debts: debts, subs: subs };
+    return { v: 1, demo: false, accounts: accs, entries: ents, debts: debts, subs: subs, fund: normFund(o.fund, 0) };
   }
   function exportText() {
-    return JSON.stringify({ app: 'money-tracker', v: 1, exportedAt: new Date().toISOString(), accounts: db.accounts, entries: db.entries, debts: db.debts, subs: db.subs }, null, 1);
+    return JSON.stringify({ app: 'money-tracker', v: 1, exportedAt: new Date().toISOString(), accounts: db.accounts, entries: db.entries, debts: db.debts, subs: db.subs, fund: db.fund }, null, 1);
   }
 
   function handle(a, id, v) {
     switch (a) {
-      case 'tab': view = v; openRow = null; openSub = null; ui.confirm = null; ui.msg = ''; render(); window.scrollTo(0, 0); return;
+      case 'tab': view = v; ui.fundForm = null; openRow = null; openSub = null; ui.confirm = null; ui.msg = ''; render(); window.scrollTo(0, 0); return;
       case 'repMode': ui.repMode = v; render(); window.scrollTo(0, 0); return;
       case 'insRange': ui.insRange = v; render(); return;
       case 'openSub': openSub = id; ui.confirm = null; render(); window.scrollTo(0, 0); return;
@@ -1295,7 +1358,8 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       }
       case 'closeSheet': form = null; render(); return;
       case 'ftype': { var keepAcc = form.account, keepDate = form.date; form = newForm(v); form.account = keepAcc; form.date = keepDate; render(); return; }
-      case 'facc': form.account = v; render(); return;
+      case 'facc': form.account = v; if (v !== 'cheque') form.fund = false; render(); return;
+      case 'ffund': form.fund = v === '1'; render(); return;
       case 'fcat': form.cat = v; render(); return;
       case 'thPreset': theme.accent = v; saveTheme(); applyTheme(); render(); return;
       case 'thReset': theme.accent = ''; saveTheme(); applyTheme(); render(); return;
@@ -1345,6 +1409,11 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
         if (form.type === 'spend' && form.cat === 'Credit' && form.owed && !form.who.trim()) { form.err = 'Type who the credit was for to add it to Owed.'; render(); return; }
         var exEnt = form.editId ? db.entries.filter(function (x) { return x.id === form.editId; })[0] : null;
         if (form.editId && !exEnt) { form = null; render(); return; }
+        var useFund = form.type === 'spend' && form.fund && form.account === 'cheque';
+        if (useFund) {
+          var avail = fundBal() + (exEnt && exEnt.fund ? exEnt.amount : 0);
+          if (amt > avail + 0.004) { form.err = 'The fund only has WST ' + fmt(avail) + ' left. Pick Regular money, or add to the fund first.'; render(); return; }
+        }
         var wantDebt = form.type === 'spend' && form.cat === 'Credit' && form.owed && form.who.trim();
         var oldDebt = exEnt && exEnt.debtId ? db.debts.filter(function (d) { return d.id === exEnt.debtId; })[0] : null;
         if (oldDebt) {
@@ -1354,18 +1423,42 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
         }
         var e = exEnt || { id: uid(), t: Date.now(), type: form.type };
         e.amount = amt; e.account = form.account; e.date = form.date;
-        if (exEnt) { delete e.fx; delete e.items; delete e.who; delete e.cat; delete e.reason; delete e.to; }
+        if (exEnt) { delete e.fx; delete e.items; delete e.who; delete e.cat; delete e.reason; delete e.to; delete e.fund; }
         if (fxInfo) e.fx = fxInfo;
         if (gItems && form.type === 'spend') e.items = gItems;
         if (form.type === 'transfer') e.to = form.account === 'cheque' ? 'savings' : 'cheque';
         if (form.type === 'spend') { e.cat = form.cat; e.reason = form.reason.trim(); if (form.cat === 'Credit') e.who = form.who.trim(); }
         if (form.type === 'deposit') e.reason = form.reason.trim();
+        if (useFund) e.fund = true;
         if (wantDebt) {
           if (oldDebt) { oldDebt.name = form.who.trim(); oldDebt.amount = amt; oldDebt.date = form.date; }
           else { var od = { id: uid(), name: form.who.trim(), amount: amt, date: form.date, due: '', note: 'Phone credit', source: 'credit', entryId: e.id, paid: [] }; db.debts.push(od); e.debtId = od.id; }
         } else if (oldDebt) { db.debts = db.debts.filter(function (d) { return d !== oldDebt; }); delete e.debtId; }
         if (!exEnt) db.entries.push(e);
         save(); form = null; showToast(exEnt ? 'Changes saved' : 'Saved'); return;
+      }
+      case 'fundOpen': ui.fundForm = { mode: v, amount: '', note: '', date: todayStr(), err: '', name: fundName() }; ui.confirm = null; render(); var fa0 = document.getElementById('ff-amount'); if (fa0) fa0.focus(); return;
+      case 'fundCancel': ui.fundForm = null; render(); return;
+      case 'fundSpend': form = newForm('spend'); form.fund = true; render(); var fs0 = document.getElementById('f-amount'); if (fs0) fs0.focus(); return;
+      case 'askFundDel': ui.confirm = 'fdel:' + id; render(); return;
+      case 'doFundDel': db.fund.moves = db.fund.moves.filter(function (m) { return m.id !== id; }); openRow = null; ui.confirm = null; save(); showToast('Deleted'); return;
+      case 'fundSave': {
+        var ff = ui.fundForm; if (!ff) return;
+        if (ff.mode === 'name') { db.fund.name = (ff.name || '').trim().slice(0, 14) || 'Fund'; ui.fundForm = null; save(); showToast('Renamed'); return; }
+        var fv = parseAmt(ff.amount), fam;
+        if (!ff.date) { ff.err = 'Pick a date.'; render(); return; }
+        if (ff.mode === 'fix') {
+          if (isNaN(fv) || fv < 0) { ff.err = 'Type what the fund really has, as a number.'; render(); return; }
+          fam = Math.round((fv - fundBal()) * 100) / 100;
+          if (Math.abs(fam) < 0.005) { ff.err = 'The fund already shows that amount.'; render(); return; }
+          ff.note = ff.note.trim() || 'Balance fix';
+        } else {
+          if (!(fv > 0)) { ff.err = 'Enter an amount above zero.'; render(); return; }
+          if (ff.mode === 'out' && fv > fundBal() + 0.004) { ff.err = 'The fund only has WST ' + fmt(fundBal()) + '.'; render(); return; }
+          fam = ff.mode === 'out' ? -fv : fv;
+        }
+        db.fund.moves.push({ id: uid(), t: Date.now(), date: ff.date, amount: Math.round(fam * 100) / 100, note: ff.note.trim().slice(0, 80) });
+        ui.fundForm = null; save(); showToast(ff.mode === 'in' ? 'Added to the fund' : ff.mode === 'out' ? 'Taken out of the fund' : 'Fund balance fixed'); return;
       }
       case 'order': prefs.order = v; savePrefs(); render(); return;
       case 'editEntry': {
@@ -1469,6 +1562,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     if (id === 'cv-amt') { conv.amt = el.value; updateConv(); }
     else if (id === 'cv-rate') { conv.rate = el.value; updateConv(); }
     else if (id === 'cv-other') { conv.other = el.value.toUpperCase(); el.value = conv.other; updateConv(); var cc = codeOf(conv.cur, conv.other); if (cc) getRate(cc); }
+    if (ui.fundForm) { if (id === 'ff-amount') ui.fundForm.amount = el.value; else if (id === 'ff-note') ui.fundForm.note = el.value; else if (id === 'ff-date') ui.fundForm.date = el.value; else if (id === 'ff-name') ui.fundForm.name = el.value; }
     if (id === 'set-cheque') ui.setup.cheque = el.value;
     else if (id === 'set-savings') ui.setup.savings = el.value;
     else if (id === 'imp-text') ui.importText = el.value;
