@@ -6,12 +6,12 @@
 <meta name="theme-color" content="#0F6B6B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Money">
+<meta name="apple-mobile-web-app-title" content="Finance Tracker">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<title>Money Tracker</title>
+<title>Personal Finance Tracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -343,7 +343,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
 
   /* ---------- views ---------- */
   function setupHTML() {
-    return '<div class="stack"><div><div class="eyebrow">Welcome</div><h1>Money Tracker</h1></div>' +
+    return '<div class="stack"><div><div class="eyebrow">Welcome</div><h1>Personal Finance Tracker</h1></div>' +
       '<p class="muted">Enter what is in each account right now. The app only keeps balances and the entries you type in. It never asks for card or bank login details.</p>' +
       '<div><label class="lbl" for="set-cheque" style="margin-top:0">Cheque balance (WST)</label><input id="set-cheque" class="inp" inputmode="decimal" placeholder="0.00" value="' + esc(ui.setup.cheque) + '"></div>' +
       '<div><label class="lbl" for="set-savings" style="margin-top:0">Savings balance (WST)</label><input id="set-savings" class="inp" inputmode="decimal" placeholder="0.00" value="' + esc(ui.setup.savings) + '"></div>' +
@@ -1505,7 +1505,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       }
       case 'showBackup': ui.backup = exportText(); ui.showBackup = true; render(); return;
       case 'restore':
-        if (!validImport(ui.importText)) { ui.msg = 'That does not look like a Money Tracker backup. Paste the whole text and try again.'; render(); return; }
+        if (!validImport(ui.importText)) { ui.msg = 'That does not look like a Personal Finance Tracker backup. Paste the whole text and try again.'; render(); return; }
         ui.confirm = 'restore'; ui.msg = ''; render(); return;
       case 'doRestore': {
         var nd = validImport(ui.importText);
