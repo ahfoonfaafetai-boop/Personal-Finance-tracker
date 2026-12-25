@@ -86,7 +86,8 @@ button{font-family:inherit}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;min-height:56px;cursor:pointer}
 .row .t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .row .t b{font-weight:500;font-size:15px;overflow-wrap:anywhere}
-.row .a{font-size:16px;white-space:nowrap}
+.row .a{font-size:16px;white-space:nowrap;text-align:right}
+.row .a .bal{display:block;font:400 12px var(--font-body);color:var(--muted);margin-top:2px}
 .mhead{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:14px 0 2px}
 .rowact{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 
@@ -320,12 +321,44 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     if (e.type === 'transfer') return { t: fmt(e.amount), c: '' };
     return { t: (e.amount < 0 ? '−' : '+') + fmt(e.amount), c: e.amount < 0 ? 'neg' : 'pos' };
   }
+  var balMap = {}, balMode = 'acct';
+  function runBals() {
+    var b = {}, f = db.fund.opening, ev = [], out = {};
+    db.accounts.forEach(function (a) { b[a.id] = a.opening; });
+    db.entries.forEach(function (e) { ev.push({ k: 'e', e: e, date: e.date, t: e.t || 0 }); });
+    db.fund.moves.forEach(function (m) { ev.push({ k: 'm', m: m, date: m.date, t: m.t || 0 }); });
+    ev.sort(function (x, y) { return x.date.localeCompare(y.date) || (x.t - y.t); });
+    function sp(id) { return Math.round((b[id] - (id === 'cheque' ? f : 0)) * 100) / 100; }
+    ev.forEach(function (x) {
+      if (x.k === 'm') { var fb0 = f; f += x.m.amount; out[x.m.id] = { f0: Math.round(fb0 * 100) / 100, f1: Math.round(f * 100) / 100 }; return; }
+      var e = x.e, acc = e.account, to = e.to, s0 = sp(acc), t0 = to ? sp(to) : 0, fb1 = f;
+      if (e.type === 'deposit' || e.type === 'pay' || e.type === 'repay' || e.type === 'adjust') b[acc] += e.amount;
+      else if (e.type === 'spend' || e.type === 'lend') { b[acc] -= e.amount; if (e.type === 'spend' && e.fund) f -= e.amount; }
+      else if (e.type === 'transfer') { b[acc] -= e.amount; if (b[to] !== undefined) b[to] += e.amount; }
+      out[e.id] = { a0: s0, a1: sp(acc), t0: t0, t1: to ? sp(to) : 0, f0: Math.round(fb1 * 100) / 100, f1: Math.round(f * 100) / 100 };
+    });
+    return out;
+  }
+  function balTag(e) {
+    var r = balMap[e.id]; if (!r) return '';
+    if (balMode === 'fund') return '<span class="bal">Fund ' + money(r.f1) + '</span>';
+    if (e.type === 'transfer') return '<span class="bal">' + esc(accName(e.account)) + ' ' + money(r.a1) + '</span><span class="bal" style="margin-top:0">' + esc(accName(e.to)) + ' ' + money(r.t1) + '</span>';
+    return '<span class="bal">Balance ' + money(r.a1) + '</span>';
+  }
+  function balDetail(e) {
+    var r = balMap[e.id]; if (!r) return '';
+    var d = '<div class="small muted">' + esc(accName(e.account)) + ': ' + money(r.a0) + ' before, ' + money(r.a1) + ' after</div>';
+    if (e.type === 'transfer') d += '<div class="small muted">' + esc(accName(e.to)) + ': ' + money(r.t0) + ' before, ' + money(r.t1) + ' after</div>';
+    if (e.fund) d += '<div class="small muted">Fund: ' + money(r.f0) + ' before, ' + money(r.f1) + ' after</div>';
+    return '<div class="rowact" style="display:block">' + d + '</div>';
+  }
   function rowHTML(e, interactive) {
     var a = entryAmt(e);
-    var inner = '<span class="t"><b>' + esc(entryTitle(e)) + '</b><span class="muted small">' + esc(entryMeta(e)) + '</span></span><span class="a num ' + a.c + '">' + a.t + '</span>';
+    var inner = '<span class="t"><b>' + esc(entryTitle(e)) + '</b><span class="muted small">' + esc(entryMeta(e)) + '</span></span><span class="a num ' + a.c + '">' + a.t + balTag(e) + '</span>';
     if (!interactive) return '<div class="row" style="cursor:default">' + inner + '</div>';
     var out = '<button class="row" data-act="toggleRow" data-id="' + e.id + '" aria-expanded="' + (openRow === e.id) + '">' + inner + '</button>';
     if (openRow === e.id) {
+      out += balDetail(e);
       if (e.type === 'pay') {
         out += '<div class="rowact" style="display:block"><div class="small muted">Before cuts ' + fmt(e.gross || e.amount) + '</div>' +
           (e.cuts || []).map(function (c) { return '<div class="small">' + esc(c.name) + ' −' + fmt(c.amount) + '</div>'; }).join('') + '</div>';
@@ -995,7 +1028,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
   }
   function moreHTML() {
     var fix = db.accounts.map(function (a) {
-      return '<div><label class="lbl" for="fix-' + a.id + '" style="margin:10px 0 6px">' + esc(a.name) + ' (now ' + money(bal(a.id)) + (a.id === 'cheque' && fundBal() !== 0 ? ', counting the fund' : '') + ')</label><div class="field-row"><input id="fix-' + a.id + '" class="inp" inputmode="decimal" placeholder="What it really has" value="' + esc(ui.fix[a.id] || '') + '"><button class="btn2 btn-sm" data-act="setBalance" data-id="' + a.id + '">Set</button></div></div>';
+      return '<div><label class="lbl" for="fix-' + a.id + '" style="margin:10px 0 6px">' + esc(a.name) + ' (now ' + money(spendBal(a.id)) + ')</label><div class="field-row"><input id="fix-' + a.id + '" class="inp" inputmode="decimal" placeholder="What it really has" value="' + esc(ui.fix[a.id] || '') + '"><button class="btn2 btn-sm" data-act="setBalance" data-id="' + a.id + '">Set</button></div></div>';
     }).join('');
     var restoreBlock = ui.confirm === 'restore'
       ? '<div class="rowact" style="border:0"><span class="small">This replaces everything on this phone with the backup.</span><button class="btn btn-sm btn-danger" data-act="doRestore">Yes, restore</button><button class="btn2 btn-sm" data-act="keep">Cancel</button></div>'
@@ -1015,7 +1048,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       '<div class="card stack" style="gap:10px"><h2>Restore a backup</h2><label class="note" for="imp-text">Paste your backup text here, or choose a backup file.</label>' +
       '<textarea id="imp-text" class="inp" placeholder="Paste backup text">' + esc(ui.importText) + '</textarea>' +
       '<input id="imp-file" type="file" accept=".json,application/json,text/plain" class="note" aria-label="Choose a backup file">' + restoreBlock + '</div>' +
-      '<div class="card stack" style="gap:4px"><h2>Fix a balance</h2><p class="note">If an account does not match your real balance, type the real amount. The app adds a balance fix entry for the difference.</p>' + fix + '</div>' +
+      '<div class="card stack" style="gap:4px"><h2>Fix a balance</h2><p class="note">If an account does not match your real balance, type the real amount. The app adds a balance fix entry for the difference. The Cheque amount here never includes the Fund, which is kept separate and left as it is.</p>' + fix + '</div>' +
       '<div class="card stack" style="gap:10px"><h2>Start again</h2>' + eraseBlock + '</div></div>';
   }
   function fundHTML() {
@@ -1024,11 +1057,12 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       .concat(db.entries.filter(function (e) { return e.type === 'spend' && e.fund; }).map(function (e) { return { k: 'e', e: e, date: e.date, t: e.t || 0 }; }));
     items.sort(function (a, b) { return b.date.localeCompare(a.date) || (b.t - a.t); });
     items = ordered(items);
+    balMode = 'fund';
     var rows = items.map(function (it) {
       if (it.k === 'e') return rowHTML(it.e, true);
       var m = it.m, pos = m.amount > 0, rid = 'f' + m.id;
       var title = m.note || (pos ? 'Added to the fund' : 'Taken out of the fund');
-      var out = '<button class="row" data-act="toggleRow" data-id="' + rid + '" aria-expanded="' + (openRow === rid) + '"><span class="t"><b>' + esc(title) + '</b><span class="muted small">' + (pos ? 'Added' : 'Taken out') + ' · ' + dateLabel(m.date) + '</span></span><span class="a num ' + (pos ? 'pos' : 'neg') + '">' + (pos ? '+' : '−') + fmt(Math.abs(m.amount)) + '</span></button>';
+      var out = '<button class="row" data-act="toggleRow" data-id="' + rid + '" aria-expanded="' + (openRow === rid) + '"><span class="t"><b>' + esc(title) + '</b><span class="muted small">' + (pos ? 'Added' : 'Taken out') + ' · ' + dateLabel(m.date) + '</span></span><span class="a num ' + (pos ? 'pos' : 'neg') + '">' + (pos ? '+' : '−') + fmt(Math.abs(m.amount)) + (balMap[m.id] ? '<span class="bal">Fund ' + money(balMap[m.id].f1) + '</span>' : '') + '</span></button>';
       if (openRow === rid) {
         out += ui.confirm === 'fdel:' + m.id
           ? '<div class="rowact"><span class="small">Delete this? The fund balance changes back.</span><button class="btn btn-sm btn-danger" data-act="doFundDel" data-id="' + m.id + '">Yes, delete</button><button class="btn2 btn-sm" data-act="keep">Keep it</button></div>'
@@ -1036,6 +1070,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       }
       return out;
     }).join('');
+    balMode = 'acct';
     var titles = { in: 'Add to the fund', out: 'Take out of the fund', fix: 'Correct the balance', name: 'Rename this fund' };
     var formCard = '';
     if (ff) {
@@ -1144,6 +1179,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
     var root = document.getElementById('app');
     var sh = document.querySelector('.sheet'), st = sh ? sh.scrollTop : 0;
     if (!db) { root.innerHTML = setupHTML(); return; }
+    balMap = runBals(); balMode = 'acct';
     var body = view === 'home' ? homeHTML() : view === 'history' ? historyHTML() : view === 'reports' ? reportsHTML() : view === 'cuts' ? cutsHTML() : view === 'owed' ? owedHTML() : view === 'credit' ? creditHTML() : view === 'subs' ? subsHTML() : view === 'convert' ? convertHTML() : view === 'fund' ? fundHTML() : moreHTML();
     var showFab = !form && (view === 'home' || view === 'owed' || view === 'credit' || (view === 'subs' && !openSub) || (view === 'reports' && ui.repMode === 'groceries'));
     root.innerHTML = bannerHTML() + (view === 'home' ? renewalCheck() : '') + body + tabsHTML() + (showFab ? fabHTML() : '') + (form ? sheetHTML() : '') + (toast ? '<div class="toast" role="status">' + esc(toast) + '</div>' : '');
@@ -1515,7 +1551,7 @@ textarea.inp{height:120px;padding:10px 14px;resize:vertical;font-size:13px}
       case 'setBalance': {
         var val = parseAmt(ui.fix[id] || '');
         if (isNaN(val)) { ui.msg = 'Type the real balance as a number first.'; render(); return; }
-        var diff = Math.round((val - bal(id)) * 100) / 100;
+        var diff = Math.round((val - spendBal(id)) * 100) / 100;
         if (Math.abs(diff) < 0.005) { ui.msg = accName(id) + ' already matches.'; render(); return; }
         db.entries.push({ id: uid(), t: Date.now(), type: 'adjust', amount: diff, account: id, date: todayStr() });
         ui.fix[id] = ''; ui.msg = ''; save(); showToast('Balance fixed'); return;
